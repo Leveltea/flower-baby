@@ -1,0 +1,889 @@
+/* 《小花仙》小花宝 · Phase 1 桌面宠物样式 */
+:root {
+  --font-ui: "PingFang SC", "Hiragino Sans GB", "SF Pro Rounded", "Helvetica Neue", sans-serif;
+  --pill-bg-top: rgba(255, 253, 250, 0.96);
+  --pill-bg-bot: rgba(255, 240, 247, 0.96);
+  --pill-border: #e6c289;
+  --pill-glow: rgba(255, 168, 208, 0.32);
+}
+
+/* 4 Classic Flower Angel Huabao Color Palettes */
+body.theme-pink {
+  --outline: #854364;
+  --aura-core: #ffd6ec;
+  --aura-mid: #ff9ec9;
+  --wing-main: #ffe3f2;
+  --wing-tip: #bceeff;
+  --wing-stroke: #b582a7;
+  --petal-light: #ffe0ef;
+  --petal-main: #ff9cc6;
+  --petal-deep: #e86fa6;
+  --skin-main: #fff2ec;
+  --skin-shade: #ffdcd8;
+  --eye-top: #732f5e;
+  --eye-mid: #d964a4;
+  --eye-bot: #ffd1ea;
+  --eye-pupil: #471a3b;
+  --crown-mid: #ffb8d9;
+  --crown-deep: #f06ea8;
+}
+
+body.theme-blue {
+  --outline: #3f5885;
+  --aura-core: #d4f1ff;
+  --aura-mid: #85cbff;
+  --wing-main: #dcf6ff;
+  --wing-tip: #dfd6ff;
+  --wing-stroke: #6f94c9;
+  --petal-light: #dff4ff;
+  --petal-main: #84c9ff;
+  --petal-deep: #519ce6;
+  --skin-main: #fff5f2;
+  --skin-shade: #e3e8ff;
+  --eye-top: #264980;
+  --eye-mid: #4e9ee8;
+  --eye-bot: #c7f0ff;
+  --eye-pupil: #183059;
+  --crown-mid: #a6ddff;
+  --crown-deep: #58a6f0;
+}
+
+body.theme-yellow {
+  --outline: #825629;
+  --aura-core: #fff6c9;
+  --aura-mid: #ffd773;
+  --wing-main: #fff7d4;
+  --wing-tip: #ffd9ec;
+  --wing-stroke: #bf9a58;
+  --petal-light: #fff6c9;
+  --petal-main: #ffd466;
+  --petal-deep: #eba63b;
+  --skin-main: #fff8f0;
+  --skin-shade: #ffe8c9;
+  --eye-top: #6e4419;
+  --eye-mid: #d99132;
+  --eye-bot: #ffeb99;
+  --eye-pupil: #47280b;
+  --crown-mid: #ffe385;
+  --crown-deep: #f2a93b;
+}
+
+body.theme-purple {
+  --outline: #5d3e80;
+  --aura-core: #ecdfff;
+  --aura-mid: #c59eff;
+  --wing-main: #efe3ff;
+  --wing-tip: #c7f2ff;
+  --wing-stroke: #9478bd;
+  --petal-light: #efe3ff;
+  --petal-main: #c39bff;
+  --petal-deep: #9668e0;
+  --skin-main: #fff4fa;
+  --skin-shade: #eadbff;
+  --eye-top: #462873;
+  --eye-mid: #9665db;
+  --eye-bot: #e3ccff;
+  --eye-pupil: #2b154d;
+  --crown-mid: #d8bfff;
+  --crown-deep: #9d6ee8;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--font-ui);
+}
+
+.pet-root {
+  position: relative;
+  width: 280px;
+  height: 324px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 10px;
+}
+
+/* ===== Pet Interactive Stage ===== */
+.pet-stage {
+  position: relative;
+  width: 230px;
+  height: 214px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+
+.pet-stage:active {
+  cursor: grabbing;
+}
+
+.huabao-rig {
+  position: relative;
+  width: 196px;
+  height: 196px;
+  animation: floatIdle 3.2s ease-in-out infinite;
+  transform-origin: center 70%;
+  will-change: transform;
+}
+
+.huabao-sway {
+  width: 100%;
+  height: 100%;
+  transform-origin: center 22%;
+  transition: transform 0.12s ease-out;
+}
+
+.huabao-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 6px 10px rgba(130, 72, 108, 0.18));
+}
+
+.custom-sprite {
+  max-width: 180px;
+  max-height: 180px;
+  object-fit: contain;
+  animation: floatIdle 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 6px 12px rgba(130, 72, 108, 0.22));
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ===== Part-Level Animations ===== */
+.wing-left {
+  transform-origin: 86px 130px;
+  animation: flapLeft 1.6s ease-in-out infinite;
+}
+
+.wing-right {
+  transform-origin: 134px 130px;
+  animation: flapRight 1.6s ease-in-out infinite;
+}
+
+.crown-blossom {
+  transform-origin: 110px 54px;
+  animation: crownSway 3.2s ease-in-out infinite;
+}
+
+.ground-shadow {
+  transform-origin: 110px 204px;
+  animation: shadowPulse 3.2s ease-in-out infinite;
+}
+
+.hand-left {
+  transform-origin: 86px 158px;
+  transition: transform 0.25s ease;
+}
+
+.hand-right {
+  transform-origin: 134px 158px;
+  transition: transform 0.25s ease;
+}
+
+.eye-ball {
+  transform-origin: center 117px;
+}
+
+.pet-root.is-blinking .eye-ball {
+  transform: scaleY(0.1);
+  transition: transform 0.07s ease;
+}
+
+/* Expression Visibility Control */
+.eyes,
+.mouth,
+.dirty-marks {
+  display: none;
+}
+
+/* Default idle expression */
+.pet-root[data-state="idle"] .eyes-normal,
+.pet-root[data-state="idle"] .mouth-smile {
+  display: inline;
+}
+
+/* Hungry / Low mood */
+.pet-root[data-state="hungry"] .eyes-sad,
+.pet-root[data-state="hungry"] .mouth-sad {
+  display: inline;
+}
+.pet-root[data-state="hungry"] .huabao-rig {
+  animation: floatDroopy 4.2s ease-in-out infinite;
+}
+
+/* Dirty indicator overlay */
+.pet-root.is-dirty .dirty-marks {
+  display: inline;
+}
+
+/* Sleep state */
+.pet-root[data-state="sleep"] .eyes-sleepy,
+.pet-root[data-state="sleep"] .mouth-smile {
+  display: inline;
+}
+.pet-root[data-state="sleep"] .huabao-rig {
+  animation: floatSleep 4.5s ease-in-out infinite;
+}
+.pet-root[data-state="sleep"] .wing-left {
+  animation-duration: 3.4s;
+}
+.pet-root[data-state="sleep"] .wing-right {
+  animation-duration: 3.4s;
+}
+
+/* Feed state */
+.pet-root[data-state="feed"] .eyes-happy,
+.pet-root[data-state="feed"] .mouth-open {
+  display: inline;
+}
+.pet-root[data-state="feed"] .huabao-rig {
+  animation: chewBounce 0.46s ease-in-out infinite;
+}
+.pet-root[data-state="feed"] .mouth-open {
+  transform-origin: 110px 139px;
+  animation: mouthMunch 0.42s ease-in-out infinite;
+}
+.pet-root[data-state="feed"] .hand-left {
+  transform: rotate(28deg) translate(4px, -6px);
+}
+.pet-root[data-state="feed"] .hand-right {
+  transform: rotate(-28deg) translate(-4px, -6px);
+}
+.pet-root[data-state="feed"] .wing-left,
+.pet-root[data-state="feed"] .wing-right {
+  animation-duration: 0.65s;
+}
+
+/* Clean state */
+.pet-root[data-state="clean"] .eyes-happy,
+.pet-root[data-state="clean"] .mouth-joy {
+  display: inline;
+}
+.pet-root[data-state="clean"] .huabao-rig {
+  animation: bathWiggle 0.55s ease-in-out infinite;
+}
+.pet-root[data-state="clean"] .hand-left {
+  animation: waveLeft 0.55s ease-in-out infinite;
+}
+.pet-root[data-state="clean"] .hand-right {
+  animation: waveRight 0.55s ease-in-out infinite;
+}
+.pet-root[data-state="clean"] .wing-left,
+.pet-root[data-state="clean"] .wing-right {
+  animation-duration: 0.55s;
+}
+
+/* Play state */
+.pet-root[data-state="play"] .eyes-starry,
+.pet-root[data-state="play"] .mouth-joy {
+  display: inline;
+}
+.pet-root[data-state="play"] .huabao-rig {
+  animation: playDance 0.78s ease-in-out infinite;
+}
+.pet-root[data-state="play"] .wing-left,
+.pet-root[data-state="play"] .wing-right {
+  animation-duration: 0.42s;
+}
+.pet-root[data-state="play"] .hand-left {
+  transform: rotate(42deg) translate(3px, -10px);
+}
+.pet-root[data-state="play"] .hand-right {
+  transform: rotate(-42deg) translate(-3px, -10px);
+}
+
+/* Pet / Cuddle state */
+.pet-root[data-state="pet"] .eyes-happy,
+.pet-root[data-state="pet"] .mouth-smile {
+  display: inline;
+}
+.pet-root[data-state="pet"] .huabao-rig {
+  animation: petNuzzle 0.68s ease-in-out infinite;
+}
+.pet-root[data-state="pet"] .blush {
+  filter: saturate(1.45);
+}
+.pet-root[data-state="pet"] .wing-left,
+.pet-root[data-state="pet"] .wing-right {
+  animation-duration: 0.58s;
+}
+
+/* Drag state */
+.pet-root[data-state="drag"] .eyes-surprised,
+.pet-root[data-state="drag"] .mouth-open {
+  display: inline;
+}
+.pet-root[data-state="drag"] .huabao-rig {
+  animation: none;
+  transform: translateY(-6px) scale(1.03);
+}
+.pet-root[data-state="drag"] .wing-left,
+.pet-root[data-state="drag"] .wing-right {
+  animation-duration: 0.28s;
+}
+.pet-root[data-state="drag"] .hand-left {
+  transform: rotate(35deg) translate(2px, -8px);
+}
+.pet-root[data-state="drag"] .hand-right {
+  transform: rotate(-35deg) translate(-2px, -8px);
+}
+
+/* ===== Care Props Layer ===== */
+.prop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.care-prop {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.prop-feed {
+  width: 68px;
+  height: 68px;
+  top: 22px;
+  right: 16px;
+}
+
+.pet-root[data-state="feed"] .prop-feed {
+  opacity: 1;
+  animation: bottlePour 0.9s ease-in-out infinite;
+}
+
+.pet-root[data-state="feed"] .nectar-drop {
+  animation: dropFall 0.65s ease-in infinite;
+}
+
+.prop-clean {
+  width: 78px;
+  height: 70px;
+  top: -4px;
+  right: 18px;
+}
+
+.pet-root[data-state="clean"] .prop-clean {
+  opacity: 1;
+  animation: canTilt 1.1s ease-in-out infinite;
+}
+
+.prop-play {
+  width: 50px;
+  height: 50px;
+  top: 14px;
+  left: 16px;
+}
+
+.pet-root[data-state="play"] .prop-play {
+  opacity: 1;
+  animation: ballOrbit 1.15s ease-in-out infinite;
+}
+
+.prop-pet {
+  width: 84px;
+  height: 46px;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pet-root[data-state="pet"] .prop-pet {
+  opacity: 1;
+  animation: crownSparkle 0.7s ease-in-out infinite;
+}
+
+/* ===== FX Particle Layer & Toasts ===== */
+.fx-layer,
+.toast-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 8;
+}
+
+.fx-particle {
+  position: absolute;
+  font-size: 16px;
+  line-height: 1;
+  pointer-events: none;
+  animation: particleFloat var(--dur, 1.3s) ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.fx-bubble {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.95), rgba(162, 232, 255, 0.55) 55%, rgba(255, 186, 235, 0.45));
+  border: 1.2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 6px rgba(154, 224, 255, 0.55);
+  animation: bubbleRise var(--dur, 1.4s) ease-out forwards;
+}
+
+.fx-drop {
+  position: absolute;
+  width: 7px;
+  height: 11px;
+  border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+  background: linear-gradient(180deg, #e0f9ff 0%, #64c8ff 100%);
+  box-shadow: 0 0 4px rgba(100, 200, 255, 0.6);
+  animation: waterFall 0.72s ease-in forwards;
+}
+
+.toast-pill {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 251, 253, 0.95);
+  border: 1.5px solid #f0b6d4;
+  color: #8f426b;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(168, 86, 130, 0.2);
+  animation: toastUp 1.5s ease-out forwards;
+}
+
+/* ===== Name + Glowing Status (Matching Screenshot Compact Layout) ===== */
+.identity-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin-top: -10px;
+  margin-bottom: 7px;
+  z-index: 10;
+}
+
+.pet-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #7c455f;
+  padding: 0 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-shadow:
+    -1.2px -1.2px 0 rgba(255, 255, 255, 0.96),
+     1.2px -1.2px 0 rgba(255, 255, 255, 0.96),
+    -1.2px  1.2px 0 rgba(255, 255, 255, 0.96),
+     1.2px  1.2px 0 rgba(255, 255, 255, 0.96),
+     0 2px 6px rgba(110, 52, 85, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.pet-name:hover {
+  transform: scale(1.04);
+}
+
+.pet-name[contenteditable="true"] {
+  background: rgba(255, 255, 255, 0.92);
+  outline: 1.5px solid #e89cc1;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.pet-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: #8c5a70;
+  padding: 1px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: radial-gradient(ellipse at center, rgba(255, 248, 252, 0.82) 0%, rgba(255, 248, 252, 0.12) 100%);
+  text-shadow:
+    0 0 6px rgba(255, 255, 255, 0.98),
+    0 0 10px rgba(255, 240, 248, 0.95);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.pet-status:hover {
+  transform: scale(1.04);
+  color: #b84b83;
+}
+
+/* ===== Flower Angel Compact Quick-Action Pill Bar ===== */
+.quick-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--pill-bg-top) 0%, var(--pill-bg-bot) 100%);
+  border: 2px solid var(--pill-border);
+  box-shadow:
+    0 6px 16px rgba(125, 62, 95, 0.2),
+    0 0 0 2px rgba(255, 255, 255, 0.65) inset,
+    0 2px 10px var(--pill-glow);
+  z-index: 12;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.quick-bar:hover {
+  box-shadow:
+    0 8px 20px rgba(125, 62, 95, 0.26),
+    0 0 0 2px rgba(255, 255, 255, 0.85) inset,
+    0 0 14px var(--pill-glow);
+}
+
+.bar-accent {
+  font-size: 11px;
+  color: #e69ec2;
+  opacity: 0.9;
+  pointer-events: none;
+  margin: 0 -2px;
+}
+
+.action-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s ease;
+}
+
+.action-btn:hover {
+  transform: translateY(-3px) scale(1.1);
+  filter: drop-shadow(0 4px 6px rgba(190, 96, 146, 0.3));
+}
+
+.action-btn:active {
+  transform: translateY(0) scale(0.95);
+}
+
+.action-btn.is-active {
+  transform: scale(1.12);
+  filter: drop-shadow(0 0 8px rgba(255, 130, 190, 0.6));
+}
+
+.btn-svg,
+.custom-btn-icon {
+  width: 38px;
+  height: 38px;
+  display: block;
+  object-fit: contain;
+}
+
+/* ===== Tiny Optional Floating Stat Popover (NOT a Room!) ===== */
+.mini-popover {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 196px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 253, 254, 0.97) 0%, rgba(255, 241, 248, 0.96) 100%);
+  border: 1.8px solid #e6c289;
+  box-shadow: 0 10px 24px rgba(122, 58, 92, 0.25);
+  z-index: 30;
+  animation: popIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.popover-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9c4a74;
+  background: #ffe6f2;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.mini-icon-btn {
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.mini-icon-btn:hover {
+  background: rgba(235, 146, 192, 0.2);
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.stat-label {
+  width: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #7c4a62;
+}
+
+.stat-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(212, 166, 192, 0.28);
+  overflow: hidden;
+}
+
+.stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.stat-fill.hunger {
+  background: linear-gradient(90deg, #ffbe6b, #ff859e);
+}
+
+.stat-fill.clean {
+  background: linear-gradient(90deg, #7be0ff, #65b5ff);
+}
+
+.stat-fill.mood {
+  background: linear-gradient(90deg, #ffa1d0, #c88cff);
+}
+
+.stat-num {
+  width: 22px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8c526f;
+}
+
+.popover-footer {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(214, 156, 184, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.color-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7c4a62;
+}
+
+.color-dots {
+  display: flex;
+  gap: 7px;
+}
+
+.color-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.4px rgba(140, 82, 111, 0.35);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.color-dot:hover,
+.color-dot.active {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 2px #d96ba4;
+}
+
+.dot-pink { background: #ff9bc6; }
+.dot-blue { background: #7cc4ff; }
+.dot-yellow { background: #ffd466; }
+.dot-purple { background: #c39bff; }
+
+/* ===== Keyframes ===== */
+@keyframes floatIdle {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(1deg); }
+}
+
+@keyframes floatDroopy {
+  0%, 100% { transform: translateY(4px) scale(0.98); }
+  50% { transform: translateY(0px) scale(0.99); }
+}
+
+@keyframes floatSleep {
+  0%, 100% { transform: translateY(2px) scaleY(1); }
+  50% { transform: translateY(-3px) scaleY(1.03); }
+}
+
+@keyframes flapLeft {
+  0%, 100% { transform: rotate(0deg) scaleX(1); }
+  50% { transform: rotate(15deg) scaleX(0.84); }
+}
+
+@keyframes flapRight {
+  0%, 100% { transform: rotate(0deg) scaleX(1); }
+  50% { transform: rotate(-15deg) scaleX(0.84); }
+}
+
+@keyframes crownSway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3.5deg); }
+}
+
+@keyframes shadowPulse {
+  0%, 100% { transform: scaleX(1); opacity: 0.17; }
+  50% { transform: scaleX(0.84); opacity: 0.1; }
+}
+
+@keyframes chewBounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-5px) scale(1.05, 0.95); }
+  75% { transform: translateY(-2px) scale(0.98, 1.03); }
+}
+
+@keyframes mouthMunch {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(0.65, 0.45); }
+}
+
+@keyframes bathWiggle {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-7px) rotate(6deg); }
+}
+
+@keyframes waveLeft {
+  0%, 100% { transform: rotate(14deg); }
+  50% { transform: rotate(42deg) translate(3px, -5px); }
+}
+
+@keyframes waveRight {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(-42deg) translate(-3px, -5px); }
+}
+
+@keyframes playDance {
+  0%, 100% { transform: translateY(0) rotate(-7deg) scale(1); }
+  25% { transform: translateY(-18px) rotate(6deg) scale(1.06); }
+  50% { transform: translateY(-4px) rotate(8deg) scale(0.97, 1.04); }
+  75% { transform: translateY(-16px) rotate(-6deg) scale(1.05); }
+}
+
+@keyframes petNuzzle {
+  0%, 100% { transform: translateY(0) rotate(-4deg) scale(1.02, 0.98); }
+  50% { transform: translateY(-5px) rotate(4deg) scale(0.99, 1.03); }
+}
+
+@keyframes bottlePour {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-4px, 4px) rotate(-14deg); }
+}
+
+@keyframes dropFall {
+  0% { opacity: 0; transform: translate(6px, -8px) scale(0.7); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-18px, 26px) scale(1.05); }
+}
+
+@keyframes canTilt {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-6px, 3px) rotate(-12deg); }
+}
+
+@keyframes ballOrbit {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(118px, -10px) rotate(220deg); }
+}
+
+@keyframes crownSparkle {
+  0%, 100% { transform: translateX(-50%) scale(0.94); opacity: 0.78; }
+  50% { transform: translateX(-50%) scale(1.08); opacity: 1; }
+}
+
+@keyframes particleFloat {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, -58px)) scale(1.15) rotate(var(--rot, 25deg));
+  }
+}
+
+@keyframes bubbleRise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 8px) scale(0.4);
+  }
+  25% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 8px), var(--dy, -76px)) scale(1.25);
+  }
+}
+
+@keyframes waterFall {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.8);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-18px, 76px) scale(0.95);
+  }
+}
+
+@keyframes toastUp {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }
+  16% { opacity: 1; transform: translate(-50%, -2px) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(0.96); }
+}
+
+@keyframes popIn {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
