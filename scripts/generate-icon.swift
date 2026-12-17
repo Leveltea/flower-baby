@@ -2,6 +2,8 @@ import Cocoa
 
 // Generates a crisp multi-resolution Flower Angel Huabao macOS .icns file directly (no temp dirs needed).
 let outputPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "AppIcon.icns"
+let babyImagePath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil
+let babyImage: NSImage? = babyImagePath.flatMap { NSImage(contentsOfFile: $0) }
 
 func renderIconPNG(pixelSize: Int) -> Data {
     let rep = NSBitmapImageRep(
@@ -39,60 +41,26 @@ func renderIconPNG(pixelSize: Int) -> Data {
     bgPath.lineWidth = 14
     bgPath.stroke()
 
-    // Translucent fairy wings behind flower emblem
-    let wingColor = NSColor(calibratedRed: 0.82, green: 0.95, blue: 1.0, alpha: 0.72)
-    let wingStroke = NSColor(calibratedRed: 0.65, green: 0.52, blue: 0.74, alpha: 0.75)
-    for side in [-1.0, 1.0] {
+    // Composite Baby Huabao (normal-baby.png) cleanly centered inside the macOS squircle
+    if let img = babyImage {
         cg.saveGState()
-        cg.translateBy(x: 512, y: 500)
-        cg.scaleBy(x: side, y: 1.0)
-        let wing = NSBezierPath()
-        wing.move(to: NSPoint(x: 50, y: 10))
-        wing.curve(to: NSPoint(x: 345, y: 125), controlPoint1: NSPoint(x: 165, y: 165), controlPoint2: NSPoint(x: 335, y: 210))
-        wing.curve(to: NSPoint(x: 75, y: -60), controlPoint1: NSPoint(x: 350, y: 15), controlPoint2: NSPoint(x: 200, y: -55))
-        wing.close()
-        wingColor.setFill()
-        wing.fill()
-        wingStroke.setStroke()
-        wing.lineWidth = 10
-        wing.stroke()
+        cg.interpolationQuality = .high
+        let iw = img.size.width
+        let ih = img.size.height
+        let maxW: CGFloat = 710
+        let maxH: CGFloat = 750
+        let fit = min(maxW / max(iw, 1), maxH / max(ih, 1))
+        let dw = iw * fit
+        let dh = ih * fit
+        let dest = NSRect(x: 512 - dw / 2.0, y: 500 - dh / 2.0, width: dw, height: dh)
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(calibratedRed: 0.55, green: 0.22, blue: 0.36, alpha: 0.28)
+        shadow.shadowBlurRadius = 18 * scale
+        shadow.shadowOffset = NSSize(width: 0, height: -8 * scale)
+        shadow.set()
+        img.draw(in: dest, from: .zero, operation: .sourceOver, fraction: 1.0)
         cg.restoreGState()
     }
-
-    // 5-petal sakura flower emblem in center
-    let petalGrad = NSGradient(colors: [
-        NSColor(calibratedRed: 1.0, green: 0.96, blue: 0.98, alpha: 1.0),
-        NSColor(calibratedRed: 1.0, green: 0.66, blue: 0.82, alpha: 1.0),
-        NSColor(calibratedRed: 0.93, green: 0.45, blue: 0.69, alpha: 1.0)
-    ])!
-    let outlineColor = NSColor(calibratedRed: 0.52, green: 0.26, blue: 0.39, alpha: 1.0)
-
-    for i in 0..<5 {
-        cg.saveGState()
-        cg.translateBy(x: 512, y: 512)
-        cg.rotate(by: CGFloat(i) * (2.0 * .pi / 5.0))
-        let petal = NSBezierPath(ovalIn: CGRect(x: -95, y: 40, width: 190, height: 245))
-        petalGrad.draw(in: petal, angle: -90)
-        outlineColor.setStroke()
-        petal.lineWidth = 12
-        petal.stroke()
-        cg.restoreGState()
-    }
-
-    // Golden glowing flower heart center
-    let center = NSBezierPath(ovalIn: CGRect(x: 422, y: 422, width: 180, height: 180))
-    let centerGrad = NSGradient(colors: [
-        NSColor(calibratedRed: 1.0, green: 0.98, blue: 0.84, alpha: 1.0),
-        NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.36, alpha: 1.0)
-    ])!
-    centerGrad.draw(in: center, relativeCenterPosition: NSPoint(x: -0.2, y: 0.2))
-    outlineColor.setStroke()
-    center.lineWidth = 12
-    center.stroke()
-
-    // Highlight dot
-    NSColor.white.withAlphaComponent(0.85).setFill()
-    NSBezierPath(ovalIn: CGRect(x: 462, y: 525, width: 40, height: 26)).fill()
 
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!

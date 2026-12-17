@@ -24,8 +24,8 @@ swiftc -O -swift-version 5 \
 echo "2/4 Copying web UI assets..."
 cp -R "$ROOT_DIR/web/"* "$RES_DIR/web/"
 
-echo "3/4 Generating Flower Angel macOS AppIcon..."
-swift "$ROOT_DIR/scripts/generate-icon.swift" "$RES_DIR/AppIcon.icns"
+echo "3/4 Generating Baby Huabao macOS AppIcon..."
+swift "$ROOT_DIR/scripts/generate-icon.swift" "$RES_DIR/AppIcon.icns" "$ROOT_DIR/web/assets/beauty/normal-baby.png"
 
 echo "4/4 Writing Info.plist (v$APP_VERSION)..."
 cat > "$CONTENTS_DIR/Info.plist" << EOF

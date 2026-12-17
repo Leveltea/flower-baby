@@ -4,14 +4,25 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_VERSION="${APP_VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null | tr -d '[:space:]' || echo "0.3.0")}"
 DIST_DIR="$ROOT_DIR/dist"
-ZIP_NAME="小花宝-v${APP_VERSION}-macOS-arm64.zip"
-ZIP_PATH="$DIST_DIR/$ZIP_NAME"
+DMG_NAME="小花宝-v${APP_VERSION}-macOS-arm64.dmg"
+DMG_PATH="$DIST_DIR/$DMG_NAME"
+DMG_STAGE="$ROOT_DIR/.dmg-stage"
 
 "$ROOT_DIR/scripts/build-macos.sh"
 
-rm -f "$ZIP_PATH"
-echo "5/5 Packaging distributable archive: $ZIP_NAME..."
-ditto -c -k --sequesterRsrc --keepParent "$DIST_DIR/小花宝.app" "$ZIP_PATH"
+rm -rf "$DMG_STAGE" "$DMG_PATH" "$DIST_DIR"/小花宝-v*-macOS-arm64.zip
+mkdir -p "$DMG_STAGE"
+cp -R "$DIST_DIR/小花宝.app" "$DMG_STAGE/"
+ln -s /Applications "$DMG_STAGE/Applications"
 
-echo "Release package ready: $ZIP_PATH"
-echo "Upload this ZIP to GitHub Release tag v${APP_VERSION} on Leveltea/flower-baby so existing users get automatic update alerts!"
+echo "5/5 Packaging macOS DMG installer: $DMG_NAME..."
+hdiutil create \
+  -volname "小花宝 v${APP_VERSION}" \
+  -srcfolder "$DMG_STAGE" \
+  -ov \
+  -format UDZO \
+  "$DMG_PATH"
+
+rm -rf "$DMG_STAGE"
+echo "Release DMG ready: $DMG_PATH"
+echo "Upload this DMG to GitHub Release tag v${APP_VERSION} on Leveltea/flower-baby!"

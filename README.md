@@ -12,7 +12,7 @@
 - **联网自动检测更新 & 菜单栏自助检查更新**：
   - 启动 3 秒后静默检测 GitHub Releases（`Leveltea/flower-baby`）是否有新版本，有更新自动弹窗提示并提供「立即下载更新」与「查看更新日志」；
   - 顶部菜单栏花朵图标新增 **「检查更新… (v0.3.0)」**，随时手动检测，覆盖安装自动保留本地花宝存档；
-  - 新增 `scripts/release-macos.sh` 一键打包 `.app` 与可分发 `.zip` 安装包。
+  - 新增 `scripts/release-macos.sh` 一键打包 `.app` 与标准 `.dmg` 磁盘镜像安装包（应用图标采用婴儿阶段美丽国小花宝）。
 - **5 项数值平衡调优（参考拉姆舒适挂机节奏）**：
   - 饱食清醒 `-2.5/h`（睡眠 `-1.5/h`）、清洁 `-1.75/h`（睡眠 `-0.75/h`）、心情 `-1.5/h`（睡眠 `-0.5/h`）；
   - 精力待机 `-2/h`、打工 `-12/h`（约可连打 8 小时），睡觉回精力提速至 **`+10/分`**（约 10 分钟睡饱）；
@@ -79,7 +79,7 @@
 # 本地编译 macOS 应用（产物：dist/小花宝.app）
 ./scripts/build-macos.sh
 
-# 一键打包可分发压缩包（产物：dist/小花宝-v<VERSION>-macOS-arm64.zip）
+# 一键打包标准 DMG 安装包（产物：dist/小花宝-v<VERSION>-macOS-arm64.dmg）
 ./scripts/release-macos.sh
 
 # 启动桌面宠物
@@ -87,8 +87,8 @@ open "./dist/小花宝.app"
 ```
 
 ### 给已下载用户推送新版本
-1. 更新根目录 `VERSION` 版本号（如 `0.3.1`）并运行 `./scripts/release-macos.sh` 生成 `.zip` 安装包。
-2. 在 GitHub 仓库 [Releases](https://github.com/Leveltea/flower-baby/releases) 新建对应 Tag（如 `v0.3.1`）并上传生成的 `.zip` 文件（注：若需其他用户无需登录即可联网检测更新，仓库需设为 **Public 公开**）。
+1. 更新根目录 `VERSION` 版本号（如 `0.3.1`）并运行 `./scripts/release-macos.sh` 生成 `.dmg` 安装包。
+2. 在 GitHub 仓库 [Releases](https://github.com/Leveltea/flower-baby/releases) 新建对应 Tag（如 `v0.3.1`）并上传生成的 `.dmg` 文件。
 3. 已下载用户下次打开小花宝，或点击顶部菜单栏花朵图标 → **「检查更新…」**，即可自动检测到新版本并一键下载覆盖安装（本地存档保存在 `~/Library/Application Support/HuabaoPet/save.json`，更新不会丢失数据）。
 
 ---
