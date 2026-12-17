@@ -101,11 +101,20 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         appSupportDir.appendingPathComponent("custom-assets", isDirectory: true)
     }
 
+    private let updateRepo = "Leveltea/flower-baby"
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.3.0"
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         ensureDirectories()
         setupStatusBar()
         setupWindow()
         loadWebUI()
+        // Auto-check GitHub Releases silently 3 seconds after launch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            self?.checkForUpdates(interactive: false)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -318,14 +327,14 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     private func makeMenuBarFlowerIcon() -> NSImage {
-        let size = NSSize(width: 18, height: 18)
+        let size = NSSize(width: 17, height: 17)
         let img = NSImage(size: size, flipped: false) { rect in
             let cx = rect.midX
             let cy = rect.midY
             NSColor.black.setFill()
-            // 5 plump Flower Angel petals sized to 18x18pt (matches Notion/ChatGPT/DingTalk menu bar icons)
-            let petalDist: CGFloat = 4.9
-            let petalRadius: CGFloat = 3.9
+            // Slightly refined 5-petal Flower Angel icon (~15pt visual diameter)
+            let petalDist: CGFloat = 4.15
+            let petalRadius: CGFloat = 3.3
             for i in 0..<5 {
                 let angle = CGFloat(i) * (2.0 * .pi / 5.0) + (.pi / 2.0)
                 let px = cx + cos(angle) * petalDist
@@ -340,7 +349,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             }
             // Punch clean center hole
             NSGraphicsContext.current?.compositingOperation = .destinationOut
-            let holeR: CGFloat = 2.65
+            let holeR: CGFloat = 2.25
             let hole = NSBezierPath(ovalIn: NSRect(
                 x: cx - holeR,
                 y: cy - holeR,
@@ -443,6 +452,12 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         menu.addItem(.separator())
 
+        let checkUpdateItem = NSMenuItem(title: "检查更新… (v\(appVersion))", action: #selector(menuCheckForUpdates), keyEquivalent: "")
+        checkUpdateItem.target = self
+        menu.addItem(checkUpdateItem)
+
+        menu.addItem(.separator())
+
         let quitItem = NSMenuItem(title: "退出小花宝", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -507,6 +522,92 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     @objc private func reloadCustomAssets() {
         pushCustomAssetsToWebView()
+    }
+
+    @objc private func menuCheckForUpdates() {
+        checkForUpdates(interactive: true)
+    }
+
+    private func isVersion(_ remote: String, newerThan local: String) -> Bool {
+        let rParts = remote.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")).split(separator: ".").map { Int($0) ?? 0 }
+        let lParts = local.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")).split(separator: ".").map { Int($0) ?? 0 }
+        let count = max(rParts.count, lParts.count)
+        for i in 0..<count {
+            let rv = i < rParts.count ? rParts[i] : 0
+            let lv = i < lParts.count ? lParts[i] : 0
+            if rv != lv { return rv > lv }
+        }
+        return false
+    }
+
+    private func checkForUpdates(interactive: Bool) {
+        guard let url = URL(string: "https://api.github.com/repos/\(updateRepo)/releases/latest") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("HuabaoPet/\(appVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            guard let self = self else { return }
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard err == nil, status == 200, let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tagName = json["tag_name"] as? String else {
+                if interactive {
+                    DispatchQueue.main.async {
+                        NSApp.activate(ignoringOtherApps: true)
+                        let alert = NSAlert()
+                        alert.messageText = "暂时无法获取更新信息"
+                        alert.informativeText = status == 404
+                            ? "当前版本 v\(self.appVersion)。暂未检测到已发布的公开 Release（若仓库为私密或尚未发布首个 Release，可稍后再试）。"
+                            : "网络请求失败，请检查网络连接后再试。"
+                        alert.addButton(withTitle: "好")
+                        alert.runModal()
+                    }
+                }
+                return
+            }
+
+            let remoteVer = tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+            let releasePage = (json["html_url"] as? String) ?? "https://github.com/\(self.updateRepo)/releases/latest"
+            var downloadURLStr = releasePage
+            if let assets = json["assets"] as? [[String: Any]] {
+                for a in assets {
+                    if let name = a["name"] as? String,
+                       (name.hasSuffix(".dmg") || name.hasSuffix(".zip")),
+                       let dl = a["browser_download_url"] as? String {
+                        downloadURLStr = dl
+                        break
+                    }
+                }
+            }
+            let body = (json["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let previewBody = body.isEmpty ? "包含新玩法与体验优化，覆盖安装将自动保留你的花宝存档。" : String(body.prefix(260))
+
+            DispatchQueue.main.async {
+                if self.isVersion(remoteVer, newerThan: self.appVersion) {
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = "发现小花宝新版本 v\(remoteVer)！"
+                    alert.informativeText = "当前版本：v\(self.appVersion)\n\n\(previewBody)"
+                    alert.addButton(withTitle: "立即下载更新")
+                    alert.addButton(withTitle: "查看更新日志")
+                    alert.addButton(withTitle: "稍后再说")
+                    let res = alert.runModal()
+                    if res == .alertFirstButtonReturn, let u = URL(string: downloadURLStr) {
+                        NSWorkspace.shared.open(u)
+                    } else if res == .alertSecondButtonReturn, let u = URL(string: releasePage) {
+                        NSWorkspace.shared.open(u)
+                    }
+                } else if interactive {
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = "小花宝已是最新版本"
+                    alert.informativeText = "当前版本 v\(self.appVersion) 已是最新（线上最新：v\(remoteVer)）。"
+                    alert.addButton(withTitle: "好")
+                    alert.runModal()
+                }
+            }
+        }.resume()
     }
 
     @objc private func quitApp() {

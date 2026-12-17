@@ -7,10 +7,12 @@
   const FOCUS_DURATION_SEC = 40 * 60;     // 40 分钟专注倒计时
   const WORK_BEANS_PER_HOUR = 300;        // 打工：300 仙豆 / 小时（按秒精确计费防中断）
   const WORK_BEANS_PER_SEC = WORK_BEANS_PER_HOUR / 3600;
-  const WORK_ENERGY_PER_HOUR = 25;        // 打工精力消耗：25 / 小时（满精力可连续打工约 4 小时）
+  const WORK_ENERGY_PER_HOUR = 12;        // 打工精力消耗：12 / 小时（满精力可连打约 8 小时，匹配 10:30-18:30）
   const WORK_ENERGY_PER_SEC = WORK_ENERGY_PER_HOUR / 3600;
-  const SLEEP_ENERGY_PER_SEC = 4 / 60;    // 睡觉恢复精力：4 / 分钟（约 25 分钟回满）
-  const SLEEP_HEALTH_PER_SEC = 1.5 / 60;  // 睡觉恢复健康：1.5 / 分钟（未生病时）
+  const SLEEP_ENERGY_PER_SEC = 10 / 60;   // 睡觉恢复精力：10 / 分钟（约 10 分钟睡饱）
+  const SLEEP_HEALTH_PER_SEC = 2 / 3600;  // 健康自然恢复：+2 / 小时（饱食与清洁均 >= 20 时）
+  const STAT_DECAY_TICK_MS = 120000;      // 每 2 分钟结算一次在线自然变化（与离线统一速率）
+  const STAT_DECAY_TICK_HOURS = STAT_DECAY_TICK_MS / 3600000;
   const WORK_START_MINS = 10 * 60 + 30;   // 10:30
   const WORK_END_MINS = 18 * 60 + 30;     // 18:30
   const WORK_MAX_MS = 8 * 3600 * 1000;    // 单日最多 8 小时（10:30-18:30）
@@ -192,6 +194,8 @@
   const ruffleHostEl = document.getElementById('ruffle-host');
   const petVectorEl = document.getElementById('pet-vector');
   const workPropLayer = document.getElementById('work-prop-layer');
+  const mailFloatBtn = document.getElementById('mail-float-btn');
+  const mailFloatCount = document.getElementById('mail-float-count');
   const sleepZzzLayer = document.getElementById('sleep-zzz-layer');
   const focusFloatPill = document.getElementById('focus-float-pill');
   const fxLayer = document.getElementById('fx-layer');
@@ -527,26 +531,28 @@
       idleAnimIntervalSec: VALID_IDLE_INTERVALS.includes(Number(raw.idleAnimIntervalSec)) ? Number(raw.idleAnimIntervalSec) : DEFAULT_STATE.idleAnimIntervalSec
     };
 
-    const elapsedSecTotal = Math.max(0, (Date.now() - Number(raw.lastSavedAt || Date.now())) / 1000);
+    // Unified offline decay & recovery (capped at 24h, identical per-hour rates as online!)
+    const elapsedSecTotal = clamp((Date.now() - Number(raw.lastSavedAt || Date.now())) / 1000, 0, 24 * 3600);
     const elapsedHours = elapsedSecTotal / 3600;
-    if (merged.sleepStartedAt && elapsedSecTotal > 5) {
-      merged.energy = clamp(merged.energy + elapsedSecTotal * SLEEP_ENERGY_PER_SEC, 0, 100);
-      if (!merged.isSick) merged.health = clamp(merged.health + elapsedSecTotal * SLEEP_HEALTH_PER_SEC, 0, 100);
-      if (merged.energy >= 100 && (merged.isSick || merged.health >= 100)) {
-        merged.sleepStartedAt = null;
+    const isSleeping = Boolean(merged.sleepStartedAt);
+    if (elapsedHours > 0.02) {
+      merged.hunger = clamp(merged.hunger - elapsedHours * (isSleeping ? 1.5 : 2.5), 0, 100);
+      merged.clean  = clamp(merged.clean  - elapsedHours * (isSleeping ? 0.75 : 1.75), 0, 100);
+      merged.mood   = clamp(merged.mood   - elapsedHours * (isSleeping ? 0.5 : 1.5), 0, 100);
+      if (isSleeping) {
+        merged.energy = clamp(merged.energy + elapsedSecTotal * SLEEP_ENERGY_PER_SEC, 0, 100);
+        if (merged.energy >= 100) merged.sleepStartedAt = null;
+      } else if (merged.workStartedAt) {
+        const effNow = Math.min(Date.now(), workCutoffMsForStart(merged.workStartedAt));
+        const workSec = Math.max(0, (effNow - Number(raw.lastSavedAt || Date.now())) / 1000);
+        merged.energy = clamp(merged.energy - workSec * WORK_ENERGY_PER_SEC, 0, 100);
+      } else {
+        merged.energy = clamp(merged.energy - elapsedHours * 2.0, 0, 100);
       }
-    } else if (merged.workStartedAt && elapsedSecTotal > 5) {
-      const effNow = Math.min(Date.now(), workCutoffMsForStart(merged.workStartedAt));
-      const workSec = Math.max(0, (effNow - Number(raw.lastSavedAt || Date.now())) / 1000);
-      merged.energy = clamp(merged.energy - workSec * WORK_ENERGY_PER_SEC, 0, 100);
-    }
-
-    if (elapsedHours > 0.25) {
-      merged.hunger = Math.round(clamp(merged.hunger - Math.min(45, elapsedHours * 4), 0, 100));
-      merged.clean = Math.round(clamp(merged.clean - Math.min(40, elapsedHours * 3), 0, 100));
-      merged.mood = Math.round(clamp(merged.mood - Math.min(35, elapsedHours * 3), 0, 100));
-      if (merged.hunger < 25 || merged.clean < 25) {
-        merged.health = Math.round(clamp(merged.health - Math.min(40, elapsedHours * 3), 0, 100));
+      if (merged.hunger < 20 || merged.clean < 20) {
+        merged.health = clamp(merged.health - elapsedHours * 6.0, 0, 100);
+      } else if (!merged.isSick) {
+        merged.health = clamp(merged.health + elapsedHours * 2.0, 0, 100);
       }
     }
 
@@ -630,42 +636,46 @@
     if (currentAction) {
       if (currentAction.kind === 'idle-anim') {
         if (currentAction.clipId === 'happy' && meta.miracle) {
-          return { url: `${dir}/happy.swf`, wideCenter: true, nativeAction: true };
+          return { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: true, nativeAction: true };
         }
-        return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: Boolean(currentAction.wide), nativeAction: Boolean(currentAction.wide) };
+        return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: Boolean(currentAction.wide), miracleHappy: false, nativeAction: Boolean(currentAction.wide) };
       }
-      return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: true, nativeAction: true };
+      return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: true, miracleHappy: false, nativeAction: true };
     }
 
     if (state.isSick) {
       return meta.miracle
-        ? { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false }
-        : { url: `${dir}/ill.swf`, wideCenter: false, nativeAction: false };
+        ? { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false }
+        : { url: `${dir}/ill.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
 
     if (state.sleepStartedAt) {
       // Original 2013 Beauty Kingdom assets do not have a separate sleep.swf; use peaceful normal.swf + sleep breathe & Zzz (NOT sick/unhappy!)
-      return { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false };
+      return { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
 
     if (state.workStartedAt) {
-      return { url: `${dir}/happy.swf`, wideCenter: meta.miracle, nativeAction: meta.miracle };
+      return meta.miracle
+        ? { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: true, nativeAction: true }
+        : { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
 
     if (focusRunning) {
       const mode = FOCUS_MODES[focusAnimIndex % FOCUS_MODES.length];
       if (mode.clipId === 'happy') {
-        return { url: `${dir}/happy.swf`, wideCenter: meta.miracle, nativeAction: meta.miracle };
+        return meta.miracle
+          ? { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: true, nativeAction: true }
+          : { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
       }
-      return { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false };
+      return { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
 
     if (!meta.miracle) {
-      if (state.hunger < 35) return { url: `${dir}/hungry.swf`, wideCenter: false, nativeAction: false };
-      if (state.clean < 35)  return { url: `${dir}/dirty.swf`,  wideCenter: false, nativeAction: false };
-      if (state.mood < 35)   return { url: `${dir}/unhappy.swf`, wideCenter: false, nativeAction: false };
+      if (state.hunger < 35) return { url: `${dir}/hungry.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+      if (state.clean < 35)  return { url: `${dir}/dirty.swf`,  wideCenter: false, miracleHappy: false, nativeAction: false };
+      if (state.mood < 35)   return { url: `${dir}/unhappy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
-    return { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false };
+    return { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
   }
 
   function updateVisualBody(formId) {
@@ -674,13 +684,15 @@
       petVectorEl.classList.add('hidden');
       ruffleHostEl.classList.remove('hidden');
       const swf = resolveOfficialSwf(formId);
-      ruffleHostEl.classList.toggle('swf-wide-center', swf.wideCenter);
-      petCol.classList.toggle('swf-native-action', swf.nativeAction);
+      ruffleHostEl.classList.toggle('swf-wide-center', Boolean(swf.wideCenter));
+      ruffleHostEl.classList.toggle('swf-miracle-happy', Boolean(swf.miracleHappy));
+      petCol.classList.toggle('swf-native-action', Boolean(swf.nativeAction));
 
       if (currentSwfUrl !== swf.url) {
         currentSwfUrl = swf.url;
         rufflePlayer.load({
           url: swf.url,
+          preferredRenderer: 'canvas',
           wmode: 'transparent',
           backgroundColor: null,
           autoplay: 'on',
@@ -763,9 +775,15 @@
     statusDisplayEl.textContent = statusInfo.text;
     statusDisplayEl.dataset.attention = statusInfo.attention ? 'true' : 'false';
 
-    // Alert dots: Lotus (Health/Energy) vs Event (Check-in)
+    // Alert dots: Lotus (Health/Energy) vs Event (Check-in or Unread Mail)
+    const unreadMails = state.letters.filter((m) => !m.read).length;
     healthAlertDot.classList.toggle('hidden', !(state.isSick || state.health <= 0 || state.energy < 20));
-    eventAlertDot.classList.toggle('hidden', checkedInToday);
+    eventAlertDot.classList.toggle('hidden', checkedInToday && unreadMails === 0);
+
+    // Floating clickable official mail icon above Huabao's head when unread letters exist
+    const showHeadMail = unreadMails > 0 && !isDragging;
+    mailFloatBtn.classList.toggle('hidden', !showHeadMail);
+    if (showHeadMail) mailFloatCount.textContent = String(unreadMails);
 
     // Panel Header & Xiandou Balance
     const titleMap = {
@@ -854,7 +872,6 @@
     tileFocusBadge.textContent = formatMMSS(focusRemainingSec);
     if (tileFocusLabel) tileFocusLabel.textContent = focusRunning ? '取消专注' : '专注陪伴';
 
-    const unreadMails = state.letters.filter((m) => !m.read).length;
     tileLetterBadge.classList.toggle('hidden', unreadMails === 0);
     tileLetterBadge.textContent = String(unreadMails);
 
@@ -959,6 +976,10 @@
   }
 
   function useFeedItem(item) {
+    if (state.hunger >= 99.5) {
+      showToast('花宝已经吃饱啦，不需要再喂哦~');
+      return;
+    }
     const res = ensureAndConsume(item);
     if (!res.ok) return;
     const before = state.hunger;
@@ -975,6 +996,10 @@
   }
 
   function useCleanItem(item) {
+    if (state.clean >= 99.5) {
+      showToast('花宝已经香喷喷啦，不需要清洁哦~');
+      return;
+    }
     const res = ensureAndConsume(item);
     if (!res.ok) return;
     const before = state.clean;
@@ -1153,6 +1178,20 @@
     }
     renderAll();
     saveState();
+  });
+
+  // Clicking floating mail icon above Huabao opens mailbox directly (without dragging/petting)
+  mailFloatBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+  mailFloatBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    activePanel = 'letter';
+    openLetterIdx = null;
+    clearActiveIconPlayers();
+    ensureDailyLetters();
+    revealTools();
+    syncWindowLayout();
+    renderMailbox();
+    renderAll();
   });
 
   tileFocus.addEventListener('click', toggleFocusTimer);
@@ -1701,11 +1740,11 @@
       renderAll();
     } else if (state.sleepStartedAt) {
       state.energy = clamp(state.energy + SLEEP_ENERGY_PER_SEC, 0, 100);
-      if (!state.isSick) {
+      if (!state.isSick && state.hunger >= 20 && state.clean >= 20) {
         state.health = clamp(state.health + SLEEP_HEALTH_PER_SEC, 0, 100);
         updateSicknessTracker();
       }
-      if (state.energy >= 100 && (state.isSick || state.health >= 100)) {
+      if (state.energy >= 100) {
         state.sleepStartedAt = null;
         rescheduleIdleAction();
         playChime([[659.25, 0, 0.1], [880, 0.1, 0.18]], 0.065);
@@ -1721,22 +1760,25 @@
     if (!currentAction && !isDragging) renderAll();
   }, 12000);
 
+  // Unified online natural decay (matches mole-baby comfortable desktop-pet pace!)
   setInterval(() => {
-    state.hunger = clamp(state.hunger - 1, 0, 100);
-    state.clean = clamp(state.clean - 0.6, 0, 100);
-    state.mood = clamp(state.mood - 0.7, 0, 100);
-    if (!state.sleepStartedAt && !state.workStartedAt) {
-      state.energy = clamp(state.energy - 0.2, 0, 100);
+    const h = STAT_DECAY_TICK_HOURS;
+    const sleeping = Boolean(state.sleepStartedAt);
+    state.hunger = clamp(state.hunger - h * (sleeping ? 1.5 : 2.5), 0, 100);
+    state.clean  = clamp(state.clean  - h * (sleeping ? 0.75 : 1.75), 0, 100);
+    state.mood   = clamp(state.mood   - h * (sleeping ? 0.5 : 1.5), 0, 100);
+    if (!sleeping && !state.workStartedAt) {
+      state.energy = clamp(state.energy - h * 2.0, 0, 100);
     }
-    if (state.hunger < 25 || state.clean < 25) {
-      state.health = clamp(state.health - 1.2, 0, 100);
-    } else if (!state.isSick && state.hunger > 70 && state.clean > 70) {
-      state.health = clamp(state.health + 0.5, 0, 100);
+    if (state.hunger < 20 || state.clean < 20) {
+      state.health = clamp(state.health - h * 6.0, 0, 100);
+    } else if (!state.isSick) {
+      state.health = clamp(state.health + h * 2.0, 0, 100);
     }
     updateSicknessTracker();
     renderAll();
     saveState();
-  }, 120000);
+  }, STAT_DECAY_TICK_MS);
 
   // ===== Native macOS Host Bridge =====
   window.__huabaoLoadState = function (savedState) { applyLoadedState(savedState); };

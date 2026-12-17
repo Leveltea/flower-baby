@@ -9,6 +9,7 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RES_DIR="$CONTENTS_DIR/Resources"
 BUILD_TMP="$ROOT_DIR/.build-tmp"
+APP_VERSION="${APP_VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null | tr -d '[:space:]' || echo "0.3.0")}"
 
 rm -rf "$APP_DIR" "$BUILD_TMP"
 mkdir -p "$MACOS_DIR" "$RES_DIR/web" "$BUILD_TMP"
@@ -26,8 +27,8 @@ cp -R "$ROOT_DIR/web/"* "$RES_DIR/web/"
 echo "3/4 Generating Flower Angel macOS AppIcon..."
 swift "$ROOT_DIR/scripts/generate-icon.swift" "$RES_DIR/AppIcon.icns"
 
-echo "4/4 Writing Info.plist..."
-cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
+echo "4/4 Writing Info.plist (v$APP_VERSION)..."
+cat > "$CONTENTS_DIR/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -49,7 +50,7 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>

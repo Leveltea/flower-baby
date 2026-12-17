@@ -21,7 +21,13 @@
             <span class="xiandou-swf-icon" data-static-swf="./assets/swf/icons/xiandou.swf" aria-hidden="true"></span>
             <span id="panel-beans-num">500</span>
           </span>
-          <button id="panel-growth-btn" class="ribbon-sub-btn hidden" title="成长阶段与奇妙觉醒">阶段</button>
+          <button id="panel-growth-btn" class="panel-close panel-icon-btn hidden" title="成长阶段与奇妙觉醒" aria-label="成长阶段与奇妙觉醒">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 13.5 V7.5" />
+              <path d="M8 8.5 C5 8.5 3.2 6.7 3.2 4 C5.9 4 8 5.6 8 8.5 Z" />
+              <path d="M8 7 C10.6 7 12.6 5.2 12.6 2.8 C10 2.8 8 4.4 8 7 Z" />
+            </svg>
+          </button>
           <button id="panel-back-btn" class="panel-close panel-back-icon hidden" title="返回" aria-label="返回">
             <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
               <path d="M10.5 3.2 L5.5 8 L10.5 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -36,7 +42,12 @@
         <div id="view-status" class="panel-view">
           <div class="name-edit-row">
             <input id="name-input" class="name-input" type="text" maxlength="10" placeholder="给花宝起个名字" aria-label="小花宝名字" />
-            <button id="name-save-btn" class="floral-btn">改名</button>
+            <button id="name-save-btn" class="floral-btn icon-square-btn" title="保存新名字" aria-label="改名">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11.3 2.7 L13.3 4.7 L5.5 12.5 L2.7 13.3 L3.5 10.5 Z" />
+                <path d="M9.8 4.2 L11.8 6.2" />
+              </svg>
+            </button>
           </div>
 
           <div class="stat-list">
@@ -312,6 +323,10 @@
           <div id="pet-zone-fx" class="pet-zone-fx hidden" aria-hidden="true"></div>
 
           <div id="work-prop-layer" class="work-prop-layer hidden" aria-hidden="true"></div>
+          <button id="mail-float-btn" class="mail-float-btn hidden" type="button" title="花宝给你写了一封新信，点击查看！">
+            <span class="mail-float-swf" data-static-swf="./assets/swf/icons/mail-letter.swf" aria-hidden="true"></span>
+            <span id="mail-float-count" class="mail-float-count">1</span>
+          </button>
           <div id="sleep-zzz-layer" class="sleep-zzz-layer hidden" aria-hidden="true">
             <span class="zzz-char z1">Z</span>
             <span class="zzz-char z2">z</span>
@@ -372,6 +387,7 @@
     window.RufflePlayer = window.RufflePlayer || {};
     window.RufflePlayer.config = {
       publicPath: './assets/ruffle/',
+      preferredRenderer: 'canvas',
       autoplay: 'on',
       unmuteOverlay: 'hidden',
       wmode: 'transparent',
