@@ -190,50 +190,43 @@
           <div id="health-hover-hint" class="item-hint">雪莲：治病 · 休息：回复精力</div>
         </div>
 
-        <!-- View 5: 事件面板（全部对齐《小花仙》页游官方 SWF 图标：签到/打工/专注/塔罗/信箱/备忘录/明日天气） -->
+        <!-- View 5: 事件面板（全部对齐《小花仙》页游官方 SWF 图标：打工/专注/塔罗/信箱/备忘录/明日天气 3×2 网格） -->
         <div id="view-event" class="panel-view hidden">
           <div class="event-grid-3x2">
-            <!-- 1. 每日签到 -->
-            <button id="tile-checkin" class="event-tile" type="button">
-              <span id="tile-checkin-dot" class="tile-dot hidden"></span>
-              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/icons/package.swf"></div>
-              <span class="tile-label" id="tile-checkin-label">每日签到</span>
-            </button>
-
-            <!-- 2. 花宝打工 -->
+            <!-- 1. 花宝打工 -->
             <button id="tile-work" class="event-tile" type="button">
               <span id="tile-work-badge" class="tile-badge hidden">打工中</span>
               <div class="swf-icon-box tile-swf-box tile-swf-xd" data-icon-swf="./assets/swf/icons/xiandou.swf"></div>
               <span class="tile-label" id="tile-work-label">花宝打工</span>
             </button>
 
-            <!-- 3. 专注陪伴 -->
+            <!-- 2. 专注陪伴 -->
             <button id="tile-focus" class="event-tile" type="button">
               <span id="tile-focus-badge" class="tile-badge hidden">40:00</span>
               <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/work/work-museum.swf"></div>
               <span class="tile-label">专注陪伴</span>
             </button>
 
-            <!-- 4. 塔罗牌占卜（官方魔法仙屋水晶球） -->
+            <!-- 3. 塔罗牌占卜（官方魔法仙屋水晶球） -->
             <button id="tile-tarot" class="event-tile" type="button">
               <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/icons/tarot-crystal.swf"></div>
               <span class="tile-label">塔罗占卜</span>
             </button>
 
-            <!-- 5. 花宝来信（官方信件） -->
+            <!-- 4. 花宝来信（官方信件） -->
             <button id="tile-letter" class="event-tile" type="button">
               <span id="tile-letter-badge" class="tile-badge hidden">1</span>
               <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/icons/mail-letter.swf"></div>
               <span class="tile-label">花宝来信</span>
             </button>
 
-            <!-- 6. 备忘录（官方叶子报馆门牌） -->
+            <!-- 5. 备忘录（官方叶子报馆门牌） -->
             <button id="tile-memo" class="event-tile" type="button">
               <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/work/work-news.swf"></div>
               <span class="tile-label">备忘录</span>
             </button>
 
-            <!-- 7. 明日天气 -->
+            <!-- 6. 明日天气 -->
             <button id="tile-weather" class="event-tile" type="button">
               <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/work/lake-lotus.swf"></div>
               <span class="tile-label">明日天气</span>
@@ -372,8 +365,8 @@
               <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/800018.swf" aria-hidden="true"></span>
             </button>
 
-            <!-- 5. 事件（官方活动礼盒 package.swf：签到 · 打工 · 专注） -->
-            <button class="action-btn" data-action="event" id="btn-event" title="事件：签到 · 打工 · 专注">
+            <!-- 5. 事件（官方活动礼盒 package.swf：打工 · 专注 · 塔罗 · 来信 · 备忘录 · 天气） -->
+            <button class="action-btn" data-action="event" id="btn-event" title="事件：打工 · 专注 · 塔罗 · 来信 · 备忘录 · 天气">
               <span id="event-alert-dot" class="event-alert-dot hidden"></span>
               <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/package.swf" aria-hidden="true"></span>
             </button>

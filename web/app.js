@@ -111,7 +111,6 @@
     adoptedAt: Date.now(),
     miracleStartedAt: null,
     beans: 500,
-    lastCheckinDate: '',
     inventory: { 'feed-3': 2, 'clean-1': 1 },
     workStartedAt: null,
     workLocation: 'news',
@@ -248,9 +247,6 @@
   const feedHint = document.getElementById('feed-hint');
   const cleanGrid = document.getElementById('clean-grid');
   const cleanHint = document.getElementById('clean-hint');
-  const tileCheckin = document.getElementById('tile-checkin');
-  const tileCheckinDot = document.getElementById('tile-checkin-dot');
-  const tileCheckinLabel = document.getElementById('tile-checkin-label');
   const tileWork = document.getElementById('tile-work');
   const tileWorkBadge = document.getElementById('tile-work-badge');
   const tileWorkLabel = document.getElementById('tile-work-label');
@@ -506,7 +502,6 @@
       adoptedAt: Number(raw.adoptedAt) || Date.now(),
       miracleStartedAt: raw.miracleStartedAt ? Number(raw.miracleStartedAt) : null,
       beans: Math.max(0, Number(raw.beans ?? DEFAULT_STATE.beans)),
-      lastCheckinDate: typeof raw.lastCheckinDate === 'string' ? raw.lastCheckinDate : '',
       inventory: raw.inventory && typeof raw.inventory === 'object' ? { ...raw.inventory } : { ...DEFAULT_STATE.inventory },
       workStartedAt: raw.workStartedAt ? Number(raw.workStartedAt) : null,
       workLocation: VALID_WORK_LOCS.includes(raw.workLocation) ? raw.workLocation : 'news',
@@ -724,7 +719,6 @@
   function renderAll() {
     const g = resolveDisplayForm();
     const work = getWorkStats();
-    const checkedInToday = state.lastCheckinDate === todayDateKey();
     const visualState = isDragging
       ? 'drag'
       : (currentAction ? currentAction.kind : (state.isSick ? 'sick' : (state.sleepStartedAt ? 'sleep' : (state.hunger < 35 ? 'hungry' : 'idle'))));
@@ -775,10 +769,10 @@
     statusDisplayEl.textContent = statusInfo.text;
     statusDisplayEl.dataset.attention = statusInfo.attention ? 'true' : 'false';
 
-    // Alert dots: Lotus (Health/Energy) vs Event (Check-in or Unread Mail)
+    // Alert dots: Lotus (Health/Energy) vs Event (Unread Mail)
     const unreadMails = state.letters.filter((m) => !m.read).length;
     healthAlertDot.classList.toggle('hidden', !(state.isSick || state.health <= 0 || state.energy < 20));
-    eventAlertDot.classList.toggle('hidden', checkedInToday && unreadMails === 0);
+    eventAlertDot.classList.toggle('hidden', unreadMails === 0);
 
     // Floating clickable official mail icon above Huabao's head when unread letters exist
     const showHeadMail = unreadMails > 0 && !isDragging;
@@ -858,10 +852,6 @@
 
     // Event 3×2 Tile View
     const openNow = isWithinWorkHours();
-    tileCheckinDot.classList.toggle('hidden', checkedInToday);
-    tileCheckinLabel.textContent = checkedInToday ? '已签到 ✓' : '每日签到';
-    tileCheckin.classList.toggle('is-active-tile', checkedInToday);
-
     tileWork.classList.toggle('is-active-tile', work.working);
     tileWorkBadge.classList.toggle('hidden', !work.working);
     tileWorkBadge.textContent = work.working ? `+${work.earnedExact.toFixed(1)}` : '';
@@ -941,7 +931,7 @@
   // ===== Buy & Consume Official Items =====
   function buyItem(item, silent = false) {
     if (state.beans < item.price) {
-      showToast(`仙豆不足（需 ${item.price} 仙豆），去事件签到或打工吧~`);
+      showToast(`仙豆不足（需 ${item.price} 仙豆），去打工赚仙豆吧~`);
       return false;
     }
     state.beans -= item.price;
@@ -1094,20 +1084,6 @@
   sleepToggleBtn.addEventListener('mouseleave', () => { healthHoverHint.textContent = DEFAULT_HEALTH_HINT; });
 
   // ===== Event 3×2 Tiles & Sub-view Bindings =====
-  tileCheckin.addEventListener('click', () => {
-    const today = todayDateKey();
-    if (state.lastCheckinDate === today) {
-      showToast('今日已经签到过啦，明天再来~');
-      return;
-    }
-    state.lastCheckinDate = today;
-    state.beans += 1000;
-    playChime([[523.25, 0, 0.1], [659.25, 0.09, 0.1], [783.99, 0.18, 0.12], [1046.5, 0.28, 0.26]], 0.08);
-    showToast('每日签到成功！获得 1000 仙豆');
-    renderAll();
-    saveState();
-  });
-
   function settleWorkEarnings(silent = false) {
     if (!state.workStartedAt) return 0;
     const w = getWorkStats();
