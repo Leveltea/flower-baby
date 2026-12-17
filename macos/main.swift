@@ -1,6 +1,65 @@
 import Cocoa
 import WebKit
 
+final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
+    private let rootDir: URL
+
+    init(rootDir: URL) {
+        self.rootDir = rootDir.standardizedFileURL
+    }
+
+    private func mimeType(for ext: String) -> String {
+        switch ext.lowercased() {
+        case "html", "htm": return "text/html; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "js", "mjs": return "application/javascript; charset=utf-8"
+        case "json": return "application/json; charset=utf-8"
+        case "wasm": return "application/wasm"
+        case "swf": return "application/x-shockwave-flash"
+        case "svg": return "image/svg+xml"
+        case "png": return "image/png"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "jpg", "jpeg": return "image/jpeg"
+        default: return "application/octet-stream"
+        }
+    }
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url else {
+            urlSchemeTask.didFailWithError(URLError(.badURL))
+            return
+        }
+        var relPath = url.path
+        if relPath.hasPrefix("/") { relPath.removeFirst() }
+        if relPath.isEmpty { relPath = "index.html" }
+
+        let fileURL = rootDir.appendingPathComponent(relPath).standardizedFileURL
+        guard fileURL.path.hasPrefix(rootDir.path),
+              let data = try? Data(contentsOf: fileURL) else {
+            let resp = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [
+                "Access-Control-Allow-Origin": "*"
+            ])!
+            urlSchemeTask.didReceive(resp)
+            urlSchemeTask.didFinish()
+            return
+        }
+
+        let headers: [String: String] = [
+            "Content-Type": mimeType(for: fileURL.pathExtension),
+            "Content-Length": "\(data.count)",
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "no-cache"
+        ]
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+}
+
 final class PetWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -12,10 +71,22 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var statusItem: NSStatusItem!
     private var toggleVisibilityMenuItem: NSMenuItem!
     private var alwaysOnTopMenuItem: NSMenuItem!
+    private var alwaysShowBarMenuItem: NSMenuItem!
 
     private var isAlwaysOnTop = true
+    private var alwaysShowBar = false
+    private var currentScale: CGFloat = 1.0
+    private var isPanelOpen = false
+    private var currentPanelSide: String = "left"
+
     private var dragInitialMouse: NSPoint = .zero
     private var dragInitialOrigin: NSPoint = .zero
+
+    private let basePetWidth: CGFloat = 184
+    private let basePetHeight: CGFloat = 232
+    private let sidePanelWidth: CGFloat = 218
+    private let sidePanelGap: CGFloat = 8
+    private let sidePanelMinHeight: CGFloat = 246
 
     private let appSupportDir: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -64,21 +135,36 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
               sleep.gif    打盹/低状态动画
 
             快捷栏图标（可选，支持 .png / .gif / .webp）：
+              icon-status.png 状态按钮图标
               icon-feed.png   喂食按钮图标
               icon-clean.png  清洁按钮图标
               icon-play.png   玩耍按钮图标
-              icon-pet.png    抚摸按钮图标
             """
             try? guide.write(to: readmeURL, atomically: true, encoding: .utf8)
         }
     }
 
+    private func petCompactSize(for scale: CGFloat) -> NSSize {
+        return NSSize(
+            width: round(176 * scale + 8),
+            height: round(224 * scale + 8)
+        )
+    }
+
     private func defaultWindowOrigin(windowSize: NSSize) -> NSPoint {
         let frame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         return NSPoint(
-            x: frame.maxX - windowSize.width - 36,
-            y: frame.minY + 34
+            x: frame.maxX - windowSize.width - 28,
+            y: frame.minY + 26
         )
+    }
+
+    private func currentScreenVisibleFrame() -> NSRect {
+        let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        for screen in NSScreen.screens where screen.frame.contains(center) {
+            return screen.visibleFrame
+        }
+        return NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
     private func clampedOrigin(_ origin: NSPoint, windowSize: NSSize) -> NSPoint {
@@ -108,8 +194,84 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         try? data.write(to: saveFileURL, options: .atomic)
     }
 
+    // Returns the current pet column's left-bottom screen point (independent of whether side panel is open)
+    private func petColumnAnchorOrigin() -> NSPoint {
+        let frame = window.frame
+        let extraW = isPanelOpen ? (sidePanelWidth + sidePanelGap) : 0
+        let petX = (isPanelOpen && currentPanelSide == "left") ? (frame.origin.x + extraW) : frame.origin.x
+        return NSPoint(x: petX, y: frame.origin.y)
+    }
+
+    private func persistPetAnchorOrigin() {
+        let anchor = petColumnAnchorOrigin()
+        var envelope = loadSavedEnvelope()
+        envelope["windowX"] = Double(anchor.x)
+        envelope["windowY"] = Double(anchor.y)
+        writeSavedEnvelope(envelope)
+    }
+
+    private func applyLayout(panelOpen: Bool, scale: CGFloat) {
+        let clampedScale = max(0.8, min(1.5, scale))
+        let screenFrame = currentScreenVisibleFrame()
+        let oldPetSize = petCompactSize(for: currentScale)
+        let oldAnchor = petColumnAnchorOrigin()
+        let oldPetCenterX = oldAnchor.x + oldPetSize.width * 0.5
+        let oldPetBottomY = oldAnchor.y
+
+        let newPetSize = petCompactSize(for: clampedScale)
+        let extraW = sidePanelWidth + sidePanelGap
+
+        // Keep pet bottom-center anchored when scaling
+        let petX = round(oldPetCenterX - newPetSize.width * 0.5)
+        let petY = round(oldPetBottomY)
+
+        // Choose which side to open the floating panel so it never clips off screen
+        var nextSide = currentPanelSide
+        if panelOpen {
+            let spaceLeft = petX - screenFrame.minX
+            let spaceRight = screenFrame.maxX - (petX + newPetSize.width)
+            if spaceLeft >= extraW + 8 {
+                nextSide = "left"
+            } else if spaceRight >= extraW + 8 {
+                nextSide = "right"
+            } else {
+                nextSide = spaceLeft >= spaceRight ? "left" : "right"
+            }
+        }
+
+        let targetWidth = panelOpen ? (newPetSize.width + extraW) : newPetSize.width
+        let targetHeight = panelOpen ? max(newPetSize.height, sidePanelMinHeight) : newPetSize.height
+
+        var targetX = (panelOpen && nextSide == "left") ? (petX - extraW) : petX
+        var targetY = petY
+
+        // Soft clamp inside visible screen bounds
+        targetX = max(screenFrame.minX + 4, min(screenFrame.maxX - targetWidth - 4, targetX))
+        targetY = max(screenFrame.minY + 4, min(screenFrame.maxY - targetHeight - 4, targetY))
+
+        currentScale = clampedScale
+        isPanelOpen = panelOpen
+        currentPanelSide = nextSide
+
+        webView.evaluateJavaScript("window.__huabaoSetPanelSide && window.__huabaoSetPanelSide('\(nextSide)');", completionHandler: nil)
+
+        let newFrame = NSRect(x: round(targetX), y: round(targetY), width: round(targetWidth), height: round(targetHeight))
+        if window.frame != newFrame {
+            window.setFrame(newFrame, display: true, animate: false)
+        }
+    }
+
+    private func resolveWebDir() -> URL {
+        if let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true),
+           FileManager.default.fileExists(atPath: resourceURL.appendingPathComponent("index.html").path) {
+            return resourceURL
+        }
+        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("web", isDirectory: true)
+    }
+
     private func setupWindow() {
-        let size = NSSize(width: 280, height: 332)
+        let size = NSSize(width: basePetWidth, height: basePetHeight)
         let saved = loadSavedEnvelope()
         var origin = defaultWindowOrigin(windowSize: size)
         if let wx = saved["windowX"] as? Double, let wy = saved["windowY"] as? Double {
@@ -133,6 +295,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "petHost")
+        config.setURLSchemeHandler(LocalAssetSchemeHandler(rootDir: resolveWebDir()), forURLScheme: "huabao")
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
 
         webView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
@@ -149,19 +312,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     private func loadWebUI() {
-        let webDir: URL
-        if let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true),
-           FileManager.default.fileExists(atPath: resourceURL.appendingPathComponent("index.html").path) {
-            webDir = resourceURL
-        } else {
-            // Dev fallback relative to executable
-            let fallback = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-                .appendingPathComponent("web", isDirectory: true)
-            webDir = fallback
+        if let url = URL(string: "huabao://app/index.html") {
+            webView.load(URLRequest(url: url))
         }
-
-        let indexURL = webDir.appendingPathComponent("index.html")
-        webView.loadFileURL(indexURL, allowingReadAccessTo: webDir)
     }
 
     private func setupStatusBar() {
@@ -177,38 +330,57 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         toggleVisibilityMenuItem.target = self
         menu.addItem(toggleVisibilityMenuItem)
 
-        menu.addItem(.separator())
-
-        let feedItem = NSMenuItem(title: "喂食 · 露珠花蜜", action: #selector(menuFeed), keyEquivalent: "")
-        feedItem.target = self
-        menu.addItem(feedItem)
-
-        let cleanItem = NSMenuItem(title: "清洁 · 泡泡浴", action: #selector(menuClean), keyEquivalent: "")
-        cleanItem.target = self
-        menu.addItem(cleanItem)
-
-        let playItem = NSMenuItem(title: "玩耍 · 魔法花球", action: #selector(menuPlay), keyEquivalent: "")
-        playItem.target = self
-        menu.addItem(playItem)
+        let openPanelItem = NSMenuItem(title: "展开 / 收起状态面板", action: #selector(menuTogglePanel), keyEquivalent: "")
+        openPanelItem.target = self
+        menu.addItem(openPanelItem)
 
         menu.addItem(.separator())
 
-        let colorMenu = NSMenu()
-        let colors: [(String, String)] = [
-            ("粉樱花宝", "pink"),
-            ("晴蓝花宝", "blue"),
-            ("鹅黄花宝", "yellow"),
-            ("浅紫花宝", "purple")
-        ]
-        for (title, code) in colors {
-            let item = NSMenuItem(title: title, action: #selector(selectColor(_:)), keyEquivalent: "")
+        // Beauty Kingdom 6-stage submenu (3 Normal + 3 Miracle)
+        let stageMenu = NSMenu()
+        for (title, code) in [
+            ("普通 · 婴儿阶段（7天）", "normal-baby"),
+            ("普通 · 成长阶段（14天）", "normal-growth"),
+            ("普通 · 完美阶段（21天）", "normal-perfect")
+        ] {
+            let item = NSMenuItem(title: title, action: #selector(selectForm(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = code
-            colorMenu.addItem(item)
+            stageMenu.addItem(item)
         }
-        let colorParent = NSMenuItem(title: "切换花宝花色", action: nil, keyEquivalent: "")
-        colorParent.submenu = colorMenu
-        menu.addItem(colorParent)
+        stageMenu.addItem(.separator())
+        for (title, code) in [
+            ("奇妙花宝 · 一阶（7天）", "miracle-baby"),
+            ("奇妙花宝 · 二阶（14天）", "miracle-growth"),
+            ("奇妙花宝 · 三阶（21天）", "miracle-perfect")
+        ] {
+            let item = NSMenuItem(title: title, action: #selector(selectForm(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = code
+            stageMenu.addItem(item)
+        }
+        let stageParent = NSMenuItem(title: "切换成长阶段（预览）", action: nil, keyEquivalent: "")
+        stageParent.submenu = stageMenu
+        menu.addItem(stageParent)
+
+        // Scale submenu
+        let scaleMenu = NSMenu()
+        for (title, val) in [("小 (80%)", 0.8), ("中 (100% 默认)", 1.0), ("大 (125%)", 1.25), ("特大 (150%)", 1.5)] {
+            let item = NSMenuItem(title: title, action: #selector(selectScale(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = val
+            scaleMenu.addItem(item)
+        }
+        let scaleParent = NSMenuItem(title: "调整桌宠大小", action: nil, keyEquivalent: "")
+        scaleParent.submenu = scaleMenu
+        menu.addItem(scaleParent)
+
+        menu.addItem(.separator())
+
+        alwaysShowBarMenuItem = NSMenuItem(title: "快捷栏始终显示（默认悬停显示）", action: #selector(toggleAlwaysShowBar), keyEquivalent: "")
+        alwaysShowBarMenuItem.target = self
+        alwaysShowBarMenuItem.state = .off
+        menu.addItem(alwaysShowBarMenuItem)
 
         alwaysOnTopMenuItem = NSMenuItem(title: "始终置顶", action: #selector(toggleAlwaysOnTop), keyEquivalent: "")
         alwaysOnTopMenuItem.target = self
@@ -252,6 +424,29 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
     }
 
+    @objc private func menuTogglePanel() {
+        showPetWindow()
+        webView.evaluateJavaScript("window.__huabaoTriggerAction && window.__huabaoTriggerAction('panel');", completionHandler: nil)
+    }
+
+    @objc private func selectForm(_ sender: NSMenuItem) {
+        guard let code = sender.representedObject as? String else { return }
+        showPetWindow()
+        webView.evaluateJavaScript("window.__huabaoSetForm && window.__huabaoSetForm('\(code)');", completionHandler: nil)
+    }
+
+    @objc private func selectScale(_ sender: NSMenuItem) {
+        guard let val = sender.representedObject as? Double else { return }
+        showPetWindow()
+        webView.evaluateJavaScript("window.__huabaoSetScale && window.__huabaoSetScale(\(val));", completionHandler: nil)
+    }
+
+    @objc private func toggleAlwaysShowBar() {
+        alwaysShowBar.toggle()
+        alwaysShowBarMenuItem.state = alwaysShowBar ? .on : .off
+        webView.evaluateJavaScript("window.__huabaoSetAlwaysShowBar && window.__huabaoSetAlwaysShowBar(\(alwaysShowBar ? "true" : "false"));", completionHandler: nil)
+    }
+
     @objc private func toggleAlwaysOnTop() {
         isAlwaysOnTop.toggle()
         window.level = isAlwaysOnTop ? .floating : .normal
@@ -261,29 +456,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     @objc private func resetPosition() {
         let origin = defaultWindowOrigin(windowSize: window.frame.size)
         window.setFrameOrigin(origin)
-        persistWindowOrigin(origin)
+        persistPetAnchorOrigin()
         showPetWindow()
-    }
-
-    @objc private func menuFeed() {
-        showPetWindow()
-        webView.evaluateJavaScript("window.__huabaoTriggerAction && window.__huabaoTriggerAction('feed');", completionHandler: nil)
-    }
-
-    @objc private func menuClean() {
-        showPetWindow()
-        webView.evaluateJavaScript("window.__huabaoTriggerAction && window.__huabaoTriggerAction('clean');", completionHandler: nil)
-    }
-
-    @objc private func menuPlay() {
-        showPetWindow()
-        webView.evaluateJavaScript("window.__huabaoTriggerAction && window.__huabaoTriggerAction('play');", completionHandler: nil)
-    }
-
-    @objc private func selectColor(_ sender: NSMenuItem) {
-        guard let color = sender.representedObject as? String else { return }
-        showPetWindow()
-        webView.evaluateJavaScript("window.__huabaoSetColor && window.__huabaoSetColor('\(color)');", completionHandler: nil)
     }
 
     @objc private func openCustomAssetsFolder() {
@@ -299,19 +473,16 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         NSApp.terminate(nil)
     }
 
-    private func persistWindowOrigin(_ origin: NSPoint) {
-        var envelope = loadSavedEnvelope()
-        envelope["windowX"] = Double(origin.x)
-        envelope["windowY"] = Double(origin.y)
-        writeSavedEnvelope(envelope)
-    }
-
     private func pushSavedStateToWebView() {
         let envelope = loadSavedEnvelope()
-        guard let petState = envelope["petState"],
+        guard let petState = envelope["petState"] as? [String: Any],
               let data = try? JSONSerialization.data(withJSONObject: petState),
               let jsonStr = String(data: data, encoding: .utf8) else {
             return
+        }
+        if let flag = petState["alwaysShowBar"] as? Bool {
+            alwaysShowBar = flag
+            alwaysShowBarMenuItem.state = flag ? .on : .off
         }
         webView.evaluateJavaScript("window.__huabaoLoadState && window.__huabaoLoadState(\(jsonStr));", completionHandler: nil)
     }
@@ -326,10 +497,10 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             ("pet", ["pet.gif", "pet.png", "pet.webp"]),
             ("drag", ["drag.gif", "drag.png", "drag.webp"]),
             ("sleep", ["sleep.gif", "sleep.png", "sleep.webp", "hungry.gif", "hungry.png"]),
+            ("iconStatus", ["icon-status.png", "icon-status.gif", "icon-status.webp"]),
             ("iconFeed", ["icon-feed.png", "icon-feed.gif", "icon-feed.webp"]),
             ("iconClean", ["icon-clean.png", "icon-clean.gif", "icon-clean.webp"]),
-            ("iconPlay", ["icon-play.png", "icon-play.gif", "icon-play.webp"]),
-            ("iconPet", ["icon-pet.png", "icon-pet.gif", "icon-pet.webp"])
+            ("iconPlay", ["icon-play.png", "icon-play.gif", "icon-play.webp"])
         ]
 
         var assetMap: [String: String] = [:]
@@ -363,12 +534,17 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         case "ready":
             pushSavedStateToWebView()
             pushCustomAssetsToWebView()
+        case "setLayout":
+            let open = body["panelOpen"] as? Bool ?? false
+            let scale = (body["scale"] as? Double).map { CGFloat($0) } ?? currentScale
+            applyLayout(panelOpen: open, scale: scale)
         case "saveState":
             if let petState = body["state"] {
+                let anchor = petColumnAnchorOrigin()
                 var envelope = loadSavedEnvelope()
                 envelope["petState"] = petState
-                envelope["windowX"] = Double(window.frame.origin.x)
-                envelope["windowY"] = Double(window.frame.origin.y)
+                envelope["windowX"] = Double(anchor.x)
+                envelope["windowY"] = Double(anchor.y)
                 writeSavedEnvelope(envelope)
             }
         case "dragPrepare", "dragStart":
@@ -380,7 +556,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             let dy = current.y - dragInitialMouse.y
             window.setFrameOrigin(NSPoint(x: dragInitialOrigin.x + dx, y: dragInitialOrigin.y + dy))
         case "dragEnd":
-            persistWindowOrigin(window.frame.origin)
+            persistPetAnchorOrigin()
         default:
             break
         }
