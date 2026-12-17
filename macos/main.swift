@@ -82,11 +82,11 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var dragInitialMouse: NSPoint = .zero
     private var dragInitialOrigin: NSPoint = .zero
 
-    private let basePetWidth: CGFloat = 184
-    private let basePetHeight: CGFloat = 232
-    private let sidePanelWidth: CGFloat = 218
+    private let basePetWidth: CGFloat = 216
+    private let basePetHeight: CGFloat = 226
+    private let sidePanelWidth: CGFloat = 244
     private let sidePanelGap: CGFloat = 8
-    private let sidePanelMinHeight: CGFloat = 246
+    private let sidePanelMinHeight: CGFloat = 256
 
     private let appSupportDir: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -146,8 +146,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     private func petCompactSize(for scale: CGFloat) -> NSSize {
         return NSSize(
-            width: round(176 * scale + 8),
-            height: round(224 * scale + 8)
+            width: round(208 * scale + 8),
+            height: round(218 * scale + 8)
         )
     }
 
@@ -211,7 +211,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     private func applyLayout(panelOpen: Bool, scale: CGFloat) {
-        let clampedScale = max(0.8, min(1.5, scale))
+        let clampedScale = max(0.8, min(1.2, scale))
         let screenFrame = currentScreenVisibleFrame()
         let oldPetSize = petCompactSize(for: currentScale)
         let oldAnchor = petColumnAnchorOrigin()
@@ -317,10 +317,50 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
     }
 
+    private func makeMenuBarFlowerIcon() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let img = NSImage(size: size, flipped: false) { rect in
+            let cx = rect.midX
+            let cy = rect.midY
+            NSColor.black.setFill()
+            // 5 plump Flower Angel petals sized to 18x18pt (matches Notion/ChatGPT/DingTalk menu bar icons)
+            let petalDist: CGFloat = 4.9
+            let petalRadius: CGFloat = 3.9
+            for i in 0..<5 {
+                let angle = CGFloat(i) * (2.0 * .pi / 5.0) + (.pi / 2.0)
+                let px = cx + cos(angle) * petalDist
+                let py = cy + sin(angle) * petalDist
+                let petal = NSBezierPath(ovalIn: NSRect(
+                    x: px - petalRadius,
+                    y: py - petalRadius,
+                    width: petalRadius * 2,
+                    height: petalRadius * 2
+                ))
+                petal.fill()
+            }
+            // Punch clean center hole
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            let holeR: CGFloat = 2.65
+            let hole = NSBezierPath(ovalIn: NSRect(
+                x: cx - holeR,
+                y: cy - holeR,
+                width: holeR * 2,
+                height: holeR * 2
+            ))
+            hole.fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
+
     private func setupStatusBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.title = "✿"
+            button.image = makeMenuBarFlowerIcon()
+            button.imagePosition = .imageLeading
+            button.title = ""
             button.toolTip = "小花宝桌宠"
         }
 
@@ -363,9 +403,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         stageParent.submenu = stageMenu
         menu.addItem(stageParent)
 
-        // Scale submenu
+        // Scale submenu (new 100% = previous 80%; supports 80% / 100% / 120%)
         let scaleMenu = NSMenu()
-        for (title, val) in [("小 (80%)", 0.8), ("中 (100% 默认)", 1.0), ("大 (125%)", 1.25), ("特大 (150%)", 1.5)] {
+        for (title, val) in [("80%（小巧）", 0.8), ("100%（默认）", 1.0), ("120%（放大）", 1.2)] {
             let item = NSMenuItem(title: title, action: #selector(selectScale(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = val
@@ -473,6 +513,106 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         NSApp.terminate(nil)
     }
 
+    private func wmoCodeToChinese(_ code: Int) -> String {
+        switch code {
+        case 0: return "晴"
+        case 1: return "大部晴朗"
+        case 2: return "多云"
+        case 3: return "阴"
+        case 45, 48: return "有雾"
+        case 51, 53, 55: return "毛毛雨"
+        case 56, 57: return "冻毛毛雨"
+        case 61: return "小雨"
+        case 63: return "中雨"
+        case 65: return "大雨"
+        case 66, 67: return "冻雨"
+        case 71: return "小雪"
+        case 73: return "中雪"
+        case 75, 77: return "大雪"
+        case 80: return "小阵雨"
+        case 81: return "阵雨"
+        case 82: return "强阵雨"
+        case 85, 86: return "阵雪"
+        case 95: return "雷阵雨"
+        case 96, 99: return "雷阵雨伴冰雹"
+        default: return "多云"
+        }
+    }
+
+    private func sendWeatherPayload(_ payload: [String: Any]) {
+        if let jdata = try? JSONSerialization.data(withJSONObject: payload),
+           let jstr = String(data: jdata, encoding: .utf8) {
+            DispatchQueue.main.async { [weak self] in
+                self?.webView.evaluateJavaScript("window.__huabaoWeatherResult && window.__huabaoWeatherResult(\(jstr));", completionHandler: nil)
+            }
+        }
+    }
+
+    private func queryOpenMeteo(cityName: String, lat: Double, lon: Double) {
+        let urlStr = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2"
+        guard let url = URL(string: urlStr) else { return }
+        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 10)) { [weak self] data, _, err in
+            guard let self = self else { return }
+            if err == nil, let data = data,
+               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let daily = root["daily"] as? [String: Any],
+               let times = daily["time"] as? [String], times.count >= 2,
+               let codes = daily["weather_code"] as? [Int], codes.count >= 2,
+               let maxs = daily["temperature_2m_max"] as? [Double], maxs.count >= 2,
+               let mins = daily["temperature_2m_min"] as? [Double], mins.count >= 2 {
+                let probs = daily["precipitation_probability_max"] as? [Int] ?? []
+                let rain = probs.count >= 2 ? probs[1] : 0
+                self.sendWeatherPayload([
+                    "ok": true,
+                    "city": cityName,
+                    "date": times[1],
+                    "minC": String(Int(round(mins[1]))),
+                    "maxC": String(Int(round(maxs[1]))),
+                    "desc": self.wmoCodeToChinese(codes[1]),
+                    "rainChance": String(rain)
+                ])
+            } else {
+                self.sendWeatherPayload(["ok": false, "error": "天气接口暂时不可用，请稍后再试"])
+            }
+        }.resume()
+    }
+
+    private func fetchTomorrowWeather(city: String) {
+        if city.isEmpty {
+            guard let url = URL(string: "https://ipwho.is/") else { return }
+            URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 8)) { [weak self] data, _, _ in
+                guard let self = self else { return }
+                if let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let lat = json["latitude"] as? Double,
+                   let lon = json["longitude"] as? Double {
+                    let c = (json["city"] as? String) ?? "当前位置"
+                    self.queryOpenMeteo(cityName: c, lat: lat, lon: lon)
+                } else {
+                    self.sendWeatherPayload(["ok": false, "error": "自动定位失败，请输入城市名查询"])
+                }
+            }.resume()
+            return
+        }
+
+        let encoded = city.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        guard let url = URL(string: "https://geocoding-api.open-meteo.com/v1/search?name=\(encoded)&count=1&language=zh") else { return }
+        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 8)) { [weak self] data, _, _ in
+            guard let self = self else { return }
+            if let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]],
+               let first = results.first,
+               let lat = first["latitude"] as? Double,
+               let lon = first["longitude"] as? Double {
+                let name = (first["name"] as? String) ?? city
+                self.queryOpenMeteo(cityName: name, lat: lat, lon: lon)
+            } else {
+                self.sendWeatherPayload(["ok": false, "error": "未找到城市「\(city)」，请换个城市名试试"])
+            }
+        }.resume()
+    }
+
     private func pushSavedStateToWebView() {
         let envelope = loadSavedEnvelope()
         guard let petState = envelope["petState"] as? [String: Any],
@@ -538,6 +678,14 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             let open = body["panelOpen"] as? Bool ?? false
             let scale = (body["scale"] as? Double).map { CGFloat($0) } ?? currentScale
             applyLayout(panelOpen: open, scale: scale)
+        case "updateMenuBar":
+            let text = body["text"] as? String ?? ""
+            if let button = statusItem.button {
+                button.title = text.isEmpty ? "" : " \(text)"
+            }
+        case "fetchWeather":
+            let city = (body["city"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            fetchTomorrowWeather(city: city)
         case "saveState":
             if let petState = body["state"] {
                 let anchor = petColumnAnchorOrigin()

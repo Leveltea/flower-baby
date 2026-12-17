@@ -7,185 +7,317 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <!-- Dynamic layout: compact pet column + auto-flipping floating side panel -->
   <div id="app-shell" class="app-shell" data-panel-side="left" data-panel-open="false">
 
-    <!-- Floating Side Panel (compact, no Room window) -->
-    <aside id="side-panel" class="side-panel hidden" role="dialog" aria-label="美丽国花宝状态与成长面板">
-      <div class="panel-top">
-        <div class="panel-tabs" role="tablist">
-          <button class="panel-tab is-active" data-tab="stats" role="tab">状态数值</button>
-          <button class="panel-tab" data-tab="growth" role="tab">成长阶段</button>
+    <!-- 《小花仙》经典小圆角双层边框悬浮面板 -->
+    <aside id="side-panel" class="side-panel hidden" role="dialog" aria-label="花宝快捷面板">
+      <div class="panel-ribbon">
+        <div class="panel-ribbon-title">
+          <span class="ribbon-flower" aria-hidden="true">✿</span>
+          <span id="panel-title">花宝状态</span>
         </div>
-        <button id="panel-close-btn" class="panel-close" title="收起面板" aria-label="收起面板">×</button>
-      </div>
-
-      <!-- Tab 1: Care Stats + Day Progress + Scale -->
-      <div id="tab-stats" class="tab-pane">
-        <div class="panel-meta">
-          <span id="meta-stage-chip" class="meta-chip">美丽国 · 婴儿阶段</span>
-          <span class="meta-food">最爱：莲蓬</span>
-        </div>
-
-        <div class="stat-list">
-          <div class="stat-row">
-            <span class="stat-label">饱食</span>
-            <div class="stat-track"><div id="bar-hunger" class="stat-fill hunger"></div></div>
-            <span id="val-hunger" class="stat-num">86</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">清洁</span>
-            <div class="stat-track"><div id="bar-clean" class="stat-fill clean"></div></div>
-            <span id="val-clean" class="stat-num">90</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">心情</span>
-            <div class="stat-track"><div id="bar-mood" class="stat-fill mood"></div></div>
-            <span id="val-mood" class="stat-num">88</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">健康</span>
-            <div class="stat-track"><div id="bar-health" class="stat-fill health"></div></div>
-            <span id="val-health" class="stat-num">96</span>
-          </div>
-        </div>
-
-        <div class="growth-summary">
-          <div class="growth-header">
-            <span id="growth-label">成长进度</span>
-            <span id="growth-days-text" class="growth-days">第 1 / 7 天</span>
-          </div>
-          <div class="stat-track growth-track"><div id="bar-growth" class="stat-fill growth"></div></div>
-        </div>
-
-        <div class="panel-controls">
-          <div class="scale-group" aria-label="桌宠大小">
-            <span class="ctrl-label">大小</span>
-            <button class="scale-btn" data-scale="0.8">小</button>
-            <button class="scale-btn" data-scale="1">中</button>
-            <button class="scale-btn" data-scale="1.25">大</button>
-            <button class="scale-btn" data-scale="1.5">特大</button>
-          </div>
-          <button id="mute-btn" class="ctrl-icon-btn" title="切换音效">🔔</button>
+        <div class="panel-top-right">
+          <span id="panel-beans-badge" class="beans-badge" title="当前仙豆余额">
+            <span class="xiandou-swf-icon" data-static-swf="./assets/swf/icons/xiandou.swf" aria-hidden="true"></span>
+            <span id="panel-beans-num">500</span>
+          </span>
+          <button id="panel-growth-btn" class="ribbon-sub-btn hidden" title="成长阶段与奇妙觉醒">阶段</button>
+          <button id="panel-back-btn" class="panel-close panel-back-icon hidden" title="返回" aria-label="返回">
+            <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+              <path d="M10.5 3.2 L5.5 8 L10.5 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button id="panel-close-btn" class="panel-close" title="收起面板" aria-label="收起面板">×</button>
         </div>
       </div>
 
-      <!-- Tab 2: Beauty Kingdom 7 / 14 / 21-Day Growth & Miracle Evolution -->
-      <div id="tab-growth" class="tab-pane hidden">
-        <div class="section-row">
-          <span class="section-label">普通花宝（7 / 14 / 21 天）</span>
-          <label class="auto-grow-toggle" title="开启后按真实陪伴天数自动成长">
-            <input id="auto-grow-checkbox" type="checkbox" />
-            <span>按天成长</span>
-          </label>
-        </div>
-
-        <div class="stage-row-3">
-          <button class="stage-btn" data-form="normal-baby">
-            <span>婴儿</span><small>7天</small>
-          </button>
-          <button class="stage-btn" data-form="normal-growth">
-            <span>成长</span><small>14天</small>
-          </button>
-          <button class="stage-btn" data-form="normal-perfect">
-            <span>完美</span><small>21天</small>
-          </button>
-        </div>
-
-        <!-- Miracle Evolution Banner / Choice -->
-        <div id="miracle-choice-box" class="miracle-box">
-          <div class="miracle-header">
-            <span class="section-label">奇妙花宝（完美21天后可选）</span>
-            <button id="toggle-miracle-btn" class="miracle-action-btn">觉醒奇妙</button>
+      <div class="panel-body">
+        <!-- View 1: 状态面板 -->
+        <div id="view-status" class="panel-view">
+          <div class="name-edit-row">
+            <input id="name-input" class="name-input" type="text" maxlength="10" placeholder="给花宝起个名字" aria-label="小花宝名字" />
+            <button id="name-save-btn" class="floral-btn">改名</button>
           </div>
+
+          <div class="stat-list">
+            <div class="stat-row">
+              <span class="stat-label">饱食</span>
+              <div class="stat-track"><div id="bar-hunger" class="stat-fill hunger"></div></div>
+              <span id="val-hunger" class="stat-num">86</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">清洁</span>
+              <div class="stat-track"><div id="bar-clean" class="stat-fill clean"></div></div>
+              <span id="val-clean" class="stat-num">90</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">心情</span>
+              <div class="stat-track"><div id="bar-mood" class="stat-fill mood"></div></div>
+              <span id="val-mood" class="stat-num">88</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">精力</span>
+              <div class="stat-track"><div id="bar-energy" class="stat-fill energy"></div></div>
+              <span id="val-energy" class="stat-num">90</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">健康</span>
+              <div class="stat-track"><div id="bar-health" class="stat-fill health"></div></div>
+              <span id="val-health" class="stat-num">96</span>
+            </div>
+          </div>
+
+          <!-- Always-preserved Growth Progress Bar -->
+          <div class="growth-box">
+            <div class="growth-header">
+              <span id="growth-stage-label" class="growth-stage">婴儿阶段</span>
+              <span id="growth-days-text" class="growth-days">第 1 / 7 天</span>
+            </div>
+            <div class="stat-track growth-track"><div id="bar-growth" class="stat-fill growth"></div></div>
+          </div>
+
+          <div class="idle-anim-row">
+            <label class="idle-toggle-label" title="开启后花宝在桌面待机时会定时触发小动作（专注时自动暂停）">
+              <input id="idle-anim-toggle" type="checkbox" checked />
+              <span>待机动作</span>
+            </label>
+            <select id="idle-anim-interval" class="floral-select" aria-label="待机动作间隔时长">
+              <option value="10">每 10 秒</option>
+              <option value="30" selected>每 30 秒</option>
+              <option value="60">每 1 分钟</option>
+              <option value="180">每 3 分钟</option>
+              <option value="300">每 5 分钟</option>
+              <option value="600">每 10 分钟</option>
+            </select>
+          </div>
+
+          <div class="panel-controls">
+            <div class="scale-group" aria-label="桌宠大小">
+              <span class="ctrl-label">大小</span>
+              <button class="scale-btn" data-scale="0.8">80%</button>
+              <button class="scale-btn" data-scale="1">100%</button>
+              <button class="scale-btn" data-scale="1.2">120%</button>
+            </div>
+            <button id="mute-btn" class="ctrl-icon-btn" title="切换音效">
+              <span id="mute-swf-on" class="ctrl-swf-icon" data-static-swf="./assets/swf/icons/sound-on.swf" aria-hidden="true"></span>
+              <span id="mute-slash" class="mute-slash hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- View 1B: 成长阶段与奇妙觉醒 -->
+        <div id="view-growth" class="panel-view hidden">
+          <div class="section-row">
+            <span class="section-label">普通美丽花宝（7/14/21天）</span>
+            <label class="auto-grow-toggle">
+              <input id="auto-grow-checkbox" type="checkbox" />
+              <span>按天成长</span>
+            </label>
+          </div>
+
+          <div class="growth-mini-bar">
+            <div class="growth-header">
+              <span id="growth-real-label">真实进度</span>
+              <span id="growth-real-text">第 1 / 7 天</span>
+            </div>
+            <div class="stat-track growth-track"><div id="bar-growth-real" class="stat-fill growth"></div></div>
+          </div>
+
           <div class="stage-row-3">
-            <button class="stage-btn stage-miracle" data-form="miracle-baby">
-              <span>奇妙一阶</span><small>7天</small>
+            <button class="stage-btn" data-form="normal-baby"><span>婴儿</span><small>7天</small></button>
+            <button class="stage-btn" data-form="normal-growth"><span>成长</span><small>14天</small></button>
+            <button class="stage-btn" data-form="normal-perfect"><span>完美</span><small>21天</small></button>
+          </div>
+
+          <div class="miracle-box">
+            <div class="miracle-header">
+              <span class="section-label">奇妙花宝（完美满21天解锁）</span>
+              <button id="toggle-miracle-btn" class="miracle-action-btn">觉醒奇妙</button>
+            </div>
+            <div class="stage-row-3">
+              <button class="stage-btn stage-miracle" data-form="miracle-baby"><span>奇妙一阶</span><small>7天</small></button>
+              <button class="stage-btn stage-miracle" data-form="miracle-growth"><span>奇妙二阶</span><small>14天</small></button>
+              <button class="stage-btn stage-miracle" data-form="miracle-perfect"><span>奇妙三阶</span><small>21天</small></button>
+            </div>
+          </div>
+
+          <div id="growth-hint" class="growth-hint"></div>
+        </div>
+
+        <!-- View 2: 喂食道具（原价购买 + 库存使用） -->
+        <div id="view-feed" class="panel-view hidden">
+          <div class="item-grid grid-3x2" id="feed-grid"></div>
+          <div id="feed-hint" class="item-hint">点左上「+」花仙豆购买，有库存才可使用~</div>
+        </div>
+
+        <!-- View 3: 清洁道具（原价购买 + 库存使用） -->
+        <div id="view-clean" class="panel-view hidden">
+          <div class="item-grid grid-2x2" id="clean-grid"></div>
+          <div id="clean-hint" class="item-hint">点左上「+」花仙豆购买，有库存才可使用~</div>
+        </div>
+
+        <!-- View 4: 精力与健康面板（一左一右双格：雪莲治病 + 休息回复精力，固定底栏防抽搐） -->
+        <div id="view-health" class="panel-view hidden">
+          <div class="health-grid-2">
+            <!-- 左：药用雪莲 -->
+            <div id="health-med-slot" class="item-slot health-slot" role="button" tabindex="0">
+              <button id="med-buy-plus" class="item-buy-plus" title="花费 25 仙豆购买 1 个">+</button>
+              <span class="item-qty" data-qty-for="med-1">×0</span>
+              <div class="swf-icon-box" data-icon-swf="./assets/swf/icons/800018.swf"></div>
+              <span class="item-name">药用雪莲</span>
+              <span class="item-price">25豆</span>
+            </div>
+
+            <!-- 右：休息（官方小床 SWF 图标） -->
+            <div id="sleep-toggle-btn" class="item-slot health-slot sleep-slot" role="button" tabindex="0">
+              <span id="sleep-status-tag" class="sleep-corner-tag hidden">休息中</span>
+              <div class="swf-icon-box" data-icon-swf="./assets/swf/icons/800032.swf"></div>
+              <span id="sleep-slot-name" class="item-name">休息</span>
+              <span class="item-price" id="sleep-slot-sub">回复精力</span>
+            </div>
+          </div>
+          <div id="health-hover-hint" class="item-hint">雪莲：治病 · 休息：回复精力</div>
+        </div>
+
+        <!-- View 5: 事件面板（全部对齐《小花仙》页游官方 SWF 图标：签到/打工/专注/塔罗/信箱/备忘录/明日天气） -->
+        <div id="view-event" class="panel-view hidden">
+          <div class="event-grid-3x2">
+            <!-- 1. 每日签到 -->
+            <button id="tile-checkin" class="event-tile" type="button">
+              <span id="tile-checkin-dot" class="tile-dot hidden"></span>
+              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/icons/package.swf"></div>
+              <span class="tile-label" id="tile-checkin-label">每日签到</span>
             </button>
-            <button class="stage-btn stage-miracle" data-form="miracle-growth">
-              <span>奇妙二阶</span><small>14天</small>
+
+            <!-- 2. 花宝打工 -->
+            <button id="tile-work" class="event-tile" type="button">
+              <span id="tile-work-badge" class="tile-badge hidden">打工中</span>
+              <div class="swf-icon-box tile-swf-box tile-swf-xd" data-icon-swf="./assets/swf/icons/xiandou.swf"></div>
+              <span class="tile-label" id="tile-work-label">花宝打工</span>
             </button>
-            <button class="stage-btn stage-miracle" data-form="miracle-perfect">
-              <span>奇妙三阶</span><small>21天</small>
+
+            <!-- 3. 专注陪伴 -->
+            <button id="tile-focus" class="event-tile" type="button">
+              <span id="tile-focus-badge" class="tile-badge hidden">40:00</span>
+              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/work/work-museum.swf"></div>
+              <span class="tile-label">专注陪伴</span>
             </button>
+
+            <!-- 4. 塔罗牌占卜（官方魔法仙屋水晶球） -->
+            <button id="tile-tarot" class="event-tile" type="button">
+              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/icons/tarot-crystal.swf"></div>
+              <span class="tile-label">塔罗占卜</span>
+            </button>
+
+            <!-- 5. 花宝来信（官方信件） -->
+            <button id="tile-letter" class="event-tile" type="button">
+              <span id="tile-letter-badge" class="tile-badge hidden">1</span>
+              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/icons/mail-letter.swf"></div>
+              <span class="tile-label">花宝来信</span>
+            </button>
+
+            <!-- 6. 备忘录（官方叶子报馆门牌） -->
+            <button id="tile-memo" class="event-tile" type="button">
+              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/work/work-news.swf"></div>
+              <span class="tile-label">备忘录</span>
+            </button>
+
+            <!-- 7. 明日天气 -->
+            <button id="tile-weather" class="event-tile" type="button">
+              <div class="swf-icon-box tile-swf-box" data-icon-swf="./assets/swf/work/lake-lotus.swf"></div>
+              <span class="tile-label">明日天气</span>
+            </button>
+          </div>
+          <div id="event-summary-hint" class="item-hint">每日 10:30–18:30 可打工（300豆/h）</div>
+        </div>
+
+        <!-- View 5A: 专注陪伴子视图 -->
+        <div id="view-focus" class="panel-view hidden">
+          <div class="event-card focus-card">
+            <div class="event-card-head">
+              <span class="event-card-title">专注陪伴（40分钟）</span>
+              <span id="focus-panel-clock" class="event-clock">40:00</span>
+            </div>
+            <div class="sick-desc">专注期间花宝会安静陪你，自动暂停待机乱动~</div>
+            <div class="event-card-actions">
+              <button id="focus-toggle-btn" class="event-primary-btn">开始专注</button>
+              <button id="focus-reset-btn" class="floral-btn">重置</button>
+            </div>
           </div>
         </div>
 
-        <div id="growth-hint" class="growth-hint">
-          普通完美满 21 天后可自由选择是否觉醒为奇妙花宝；点任意阶段可随时预览形态。
+        <!-- View 5B: 塔罗牌占卜子视图（每日仅限一次，抽完隐藏按钮） -->
+        <div id="view-tarot" class="panel-view hidden">
+          <div class="tarot-card-box">
+            <div class="tarot-head">
+              <strong id="tarot-card-name">拉贝尔花语塔罗</strong>
+              <span id="tarot-orient-tag" class="tarot-tag">每日一签</span>
+            </div>
+            <div id="tarot-flower-line" class="tarot-flower">点击下方抽取今日花语指引 ✨</div>
+            <div id="tarot-meaning" class="tarot-meaning">默念你此刻的心愿，让美丽国小花宝为你翻开一张花语塔罗牌吧~</div>
+          </div>
+          <button id="tarot-draw-btn" class="event-primary-btn">抽取今日塔罗牌</button>
+        </div>
+
+        <!-- View 5C: 花宝信箱子视图（每日自动随机收到 1–3 封，信箱列表 + 读信详情） -->
+        <div id="view-letter" class="panel-view hidden">
+          <div id="mailbox-list" class="mailbox-list"></div>
+          <div id="letter-detail" class="letter-paper hidden">
+            <div class="letter-head">
+              <strong id="letter-title">给亲爱的小花仙：</strong>
+              <span id="letter-date" class="letter-date"></span>
+            </div>
+            <div id="letter-body" class="letter-body"></div>
+            <div class="letter-detail-foot">
+              <button id="letter-back-list-btn" class="floral-btn">返回信箱</button>
+              <span id="letter-sign" class="letter-sign">—— 菲菲 ✿</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 5D: 备忘录子视图（清爽 checkbox 列表，无底色框） -->
+        <div id="view-memo" class="panel-view hidden">
+          <div class="name-edit-row">
+            <input id="memo-input" class="name-input" type="text" maxlength="40" placeholder="记一件小事，回车添加..." />
+            <button id="memo-add-btn" class="floral-btn">添加</button>
+          </div>
+          <div id="memo-list" class="memo-list"></div>
+        </div>
+
+        <!-- View 5E: 明日天气查询子视图 -->
+        <div id="view-weather" class="panel-view hidden">
+          <div class="name-edit-row">
+            <input id="weather-city-input" class="name-input" type="text" maxlength="16" placeholder="城市名（留空自动定位）" />
+            <button id="weather-query-btn" class="floral-btn">查询</button>
+          </div>
+          <div class="tarot-card-box">
+            <div class="tarot-head">
+              <strong id="weather-city-title">明日天气</strong>
+              <span id="weather-date-tag" class="tarot-tag">--</span>
+            </div>
+            <div id="weather-main-line" class="tarot-flower">点击查询获取明日天气预报 ✿</div>
+            <div id="weather-tip-line" class="tarot-meaning">花宝会帮你看看明天要不要带伞、要不要加衣服哦~</div>
+          </div>
         </div>
       </div>
     </aside>
 
-    <!-- Compact Pet Column -->
+    <!-- Pet Column: Whole pet + hover-dock scales uniformly at 80% / 100% / 120% -->
     <main id="pet-column" class="pet-column" data-state="idle" data-miracle="false">
       <div id="pet-scaler" class="pet-scaler">
-        <!-- Interactive Pet Stage -->
-        <div id="pet-stage" class="pet-stage" title="拖拽移动 · 单击抚摸 · 右键看面板">
+        <div id="pet-stage" class="pet-stage" title="拖拽移动 · 点头摸头 · 点脸亲亲 · 点身子挠痒痒">
+          <div id="focus-float-pill" class="focus-float-pill hidden">专注 40:00</div>
           <div id="toast-layer" class="toast-layer"></div>
           <div id="fx-layer" class="fx-layer"></div>
+          <div id="pet-zone-fx" class="pet-zone-fx hidden" aria-hidden="true"></div>
 
-          <!-- Low-stat / Sleep Expressive Thought Badge -->
-          <div id="mood-badge" class="mood-badge hidden" aria-hidden="true"></div>
-
-          <!-- Interactive Care Props Layer -->
-          <div id="prop-layer" class="prop-layer">
-            <!-- Beauty Kingdom Favorite Food: Lotus Seed Pod (莲蓬) -->
-            <svg id="prop-feed" class="care-prop prop-feed" viewBox="0 0 80 80" aria-hidden="true">
-              <g transform="rotate(-22 40 40)">
-                <path d="M40 52 L40 70" stroke="#3f8f45" stroke-width="5" stroke-linecap="round" />
-                <path d="M18 32 C18 46 28 56 40 56 C52 56 62 46 62 32 Z" fill="#63bd5e" stroke="#2d6e32" stroke-width="2.2" />
-                <ellipse cx="40" cy="32" rx="22" ry="9" fill="#92e37d" stroke="#2d6e32" stroke-width="2.2" />
-                <circle cx="30" cy="31" r="3.2" fill="#fff7b8" stroke="#618734" stroke-width="1.2" />
-                <circle cx="40" cy="29" r="3.2" fill="#fff7b8" stroke="#618734" stroke-width="1.2" />
-                <circle cx="50" cy="31" r="3.2" fill="#fff7b8" stroke="#618734" stroke-width="1.2" />
-                <circle cx="35" cy="35" r="3.2" fill="#fff7b8" stroke="#618734" stroke-width="1.2" />
-                <circle cx="45" cy="35" r="3.2" fill="#fff7b8" stroke="#618734" stroke-width="1.2" />
-              </g>
-            </svg>
-
-            <!-- Clean Prop: Pastel Watering Can -->
-            <svg id="prop-clean" class="care-prop prop-clean" viewBox="0 0 90 80" aria-hidden="true">
-              <defs>
-                <linearGradient id="canBody" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#c2f0ff" />
-                  <stop offset="100%" stop-color="#69c3ff" />
-                </linearGradient>
-              </defs>
-              <g transform="rotate(-18 45 40)">
-                <path d="M58 26 C74 22 76 48 58 50" fill="none" stroke="#4787b8" stroke-width="4" stroke-linecap="round" />
-                <path d="M28 42 L11 32 L14 26 L30 35 Z" fill="url(#canBody)" stroke="#3e75a3" stroke-width="2" stroke-linejoin="round" />
-                <ellipse cx="10" cy="28" rx="4" ry="7" transform="rotate(-28 10 28)" fill="#ffe07d" stroke="#8f6626" stroke-width="1.8" />
-                <rect x="27" y="25" width="33" height="30" rx="10" fill="url(#canBody)" stroke="#3e75a3" stroke-width="2.2" />
-                <ellipse cx="43.5" cy="26" rx="14" ry="4.5" fill="#e0f7ff" stroke="#3e75a3" stroke-width="1.8" />
-                <circle cx="44" cy="41" r="5.5" fill="#fff5fa" />
-                <circle cx="44" cy="41" r="2.4" fill="#ff8fc1" />
-              </g>
-            </svg>
-
-            <!-- Play Prop: Magic Flower Ball -->
-            <svg id="prop-play" class="care-prop prop-play" viewBox="0 0 70 70" aria-hidden="true">
-              <defs>
-                <radialGradient id="ballGrad" cx="35%" cy="32%" r="68%">
-                  <stop offset="0%" stop-color="#fff8d6" />
-                  <stop offset="55%" stop-color="#ffb2d9" />
-                  <stop offset="100%" stop-color="#c98cff" />
-                </radialGradient>
-              </defs>
-              <circle cx="35" cy="35" r="19" fill="url(#ballGrad)" stroke="#7c4782" stroke-width="2.2" />
-              <path d="M21 25 C28 32 42 32 49 25" fill="none" stroke="#fff7fb" stroke-width="2.2" stroke-linecap="round" opacity="0.85" />
-              <path d="M20 42 C29 36 41 36 50 42" fill="none" stroke="#fff3a8" stroke-width="2.2" stroke-linecap="round" opacity="0.85" />
-              <circle cx="35" cy="35" r="4.8" fill="#fff6b8" stroke="#9e5a7f" stroke-width="1.4" />
-            </svg>
-
-            <!-- Pet Prop: Gentle Sparkle Crown -->
-            <svg id="prop-pet" class="care-prop prop-pet" viewBox="0 0 90 48" aria-hidden="true">
-              <path d="M26 30 Q45 10 64 30" fill="none" stroke="#ff8ec4" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="4 5" />
-              <path d="M45 7 L47.4 14 L54.5 16.4 L47.4 18.8 L45 25.8 L42.6 18.8 L35.5 16.4 L42.6 14 Z" fill="#ffe678" stroke="#b87624" stroke-width="1.2" />
-            </svg>
+          <div id="work-prop-layer" class="work-prop-layer hidden" aria-hidden="true"></div>
+          <div id="sleep-zzz-layer" class="sleep-zzz-layer hidden" aria-hidden="true">
+            <span class="zzz-char z1">Z</span>
+            <span class="zzz-char z2">z</span>
+            <span class="zzz-char z3">z</span>
           </div>
 
-          <!-- Official Flash SWF Vector Player (Ruffle) with PNG fallback -->
           <div id="huabao-rig" class="huabao-rig">
             <div class="miracle-aura" aria-hidden="true"></div>
             <div id="huabao-sway" class="huabao-sway">
@@ -196,68 +328,39 @@
           </div>
         </div>
 
-        <!-- Hover-Revealed Crisp Caption + 4-Icon Quick-Action Bar -->
+        <!-- Hover Dock: Crisp Small-Radius Flower Angel Quick Menu (hidden when not hovering) -->
         <div id="hover-dock" class="hover-dock">
-          <div class="caption-badge">
-            <span id="pet-name" class="pet-name" title="双击修改花宝名字" spellcheck="false">菲菲</span>
-            <span class="caption-sep">·</span>
-            <button id="pet-status" class="pet-status" title="点击展开状态与成长面板">美丽湖东赏花中</button>
+          <div class="caption-stack">
+            <div id="pet-name" class="pet-name">菲菲</div>
+            <button id="pet-status" class="pet-status" title="点击展开状态面板">元气满满在美丽湖东赏花</button>
           </div>
 
-          <nav id="quick-bar" class="quick-bar" aria-label="花宝快捷照料栏">
-            <!-- 1. Status & Growth Panel -->
-            <button class="action-btn" data-action="panel" title="状态数值 · 成长阶段">
-              <img class="custom-btn-icon hidden" data-icon-slot="iconStatus" alt="状态" />
-              <svg class="btn-svg" viewBox="0 0 36 36" aria-hidden="true">
-                <circle cx="18" cy="18" r="15.5" fill="#fff0f6" stroke="#ea86b3" stroke-width="1.6" />
-                <path d="M18 26.5 C18 26.5 9.5 21 9.5 15.3 C9.5 12.1 12 10 14.8 10 C16.6 10 17.5 11 18 12 C18.5 11 19.4 10 21.2 10 C24 10 26.5 12.1 26.5 15.3 C26.5 21 18 26.5 18 26.5 Z"
-                      fill="#e85884" stroke="#8f294a" stroke-width="1.4" stroke-linejoin="round" />
-                <circle cx="13.8" cy="14.2" r="1.6" fill="#ffffff" opacity="0.82" />
-              </svg>
+          <nav id="quick-bar" class="quick-bar" aria-label="花宝快捷菜单">
+            <!-- 1. 状态（官方 UI_huabao_info_btn） -->
+            <button class="action-btn" data-action="status" title="花宝状态与成长">
+              <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/status-btn.swf" aria-hidden="true"></span>
             </button>
 
-            <!-- 2. Feed Lotus Seed Pod (喂莲蓬) -->
-            <button class="action-btn" data-action="feed" title="喂食 · 莲蓬">
-              <img class="custom-btn-icon hidden" data-icon-slot="iconFeed" alt="喂食" />
-              <svg class="btn-svg" viewBox="0 0 36 36" aria-hidden="true">
-                <circle cx="18" cy="18" r="15.5" fill="#f3fff0" stroke="#76c96b" stroke-width="1.6" />
-                <path d="M18 23 L18 29.5" stroke="#3c8a42" stroke-width="2.4" stroke-linecap="round" />
-                <path d="M9.5 15 C9.5 20.5 13.5 24 18 24 C22.5 24 26.5 20.5 26.5 15 Z" fill="#62bd5b" stroke="#2d6e32" stroke-width="1.3" />
-                <ellipse cx="18" cy="15" rx="8.5" ry="3.5" fill="#9ae884" stroke="#2d6e32" stroke-width="1.3" />
-                <circle cx="14.2" cy="14.7" r="1.3" fill="#fff7b5" />
-                <circle cx="18" cy="13.8" r="1.3" fill="#fff7b5" />
-                <circle cx="21.8" cy="14.7" r="1.3" fill="#fff7b5" />
-                <circle cx="16.2" cy="16.3" r="1.2" fill="#fff7b5" />
-                <circle cx="19.8" cy="16.3" r="1.2" fill="#fff7b5" />
-              </svg>
+            <!-- 2. 喂食（咖啡松饼 800041.swf） -->
+            <button class="action-btn" data-action="feed" title="喂食（购买与使用）">
+              <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/800041.swf" aria-hidden="true"></span>
             </button>
 
-            <!-- 3. Clean (Bubble Bath) -->
-            <button class="action-btn" data-action="clean" title="清洁 · 露珠泡泡浴">
-              <img class="custom-btn-icon hidden" data-icon-slot="iconClean" alt="清洁" />
-              <svg class="btn-svg" viewBox="0 0 36 36" aria-hidden="true">
-                <circle cx="18" cy="18" r="15.5" fill="#edfaff" stroke="#6ec5f5" stroke-width="1.6" />
-                <circle cx="15.5" cy="20.5" r="6.8" fill="#bfefff" stroke="#4296cc" stroke-width="1.4" />
-                <circle cx="13.5" cy="18.2" r="1.8" fill="#ffffff" />
-                <circle cx="23.5" cy="13.5" r="4.3" fill="#d9f4ff" stroke="#4fa2d6" stroke-width="1.3" />
-                <circle cx="24" cy="22.8" r="2.7" fill="#ffe6f5" stroke="#c97bb0" stroke-width="1.2" />
-              </svg>
+            <!-- 3. 清洁（泡泡肥皂 800016.swf） -->
+            <button class="action-btn" data-action="clean" title="清洁（购买与使用）">
+              <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/800016.swf" aria-hidden="true"></span>
             </button>
 
-            <!-- 4. Play (Flower Magic) -->
-            <button class="action-btn" data-action="play" title="玩耍 · 花仙魔法球">
-              <img class="custom-btn-icon hidden" data-icon-slot="iconPlay" alt="玩耍" />
-              <svg class="btn-svg" viewBox="0 0 36 36" aria-hidden="true">
-                <circle cx="18" cy="18" r="15.5" fill="#fff7eb" stroke="#f0b65b" stroke-width="1.6" />
-                <g transform="translate(18, 18)">
-                  <ellipse cx="0" cy="-5.6" rx="3.6" ry="5.2" fill="#ff85ad" stroke="#8a3855" stroke-width="1.2" />
-                  <ellipse cx="5.3" cy="-1.7" rx="3.6" ry="5.2" transform="rotate(72 5.3 -1.7)" fill="#ffe066" stroke="#8a3855" stroke-width="1.2" />
-                  <ellipse cx="3.3" cy="4.5" rx="3.6" ry="5.2" transform="rotate(144 3.3 4.5)" fill="#ff9cc2" stroke="#8a3855" stroke-width="1.2" />
-                  <ellipse cx="-3.3" cy="4.5" rx="3.6" ry="5.2" transform="rotate(-144 -3.3 4.5)" fill="#ffd266" stroke="#8a3855" stroke-width="1.2" />
-                  <ellipse cx="-5.3" cy="-1.7" rx="3.6" ry="5.2" transform="rotate(-72 -5.3 -1.7)" fill="#ff85ad" stroke="#8a3855" stroke-width="1.2" />
-                  <circle cx="0" cy="0" r="3" fill="#fff8c4" stroke="#99642c" stroke-width="1.1" />
-                </g>
-              </svg>
+            <!-- 4. 精力与健康（药用雪莲 800018.swf：睡觉恢复 + 雪莲治病） -->
+            <button class="action-btn" data-action="health" id="btn-health" title="精力与健康：睡觉 · 雪莲治病">
+              <span id="health-alert-dot" class="event-alert-dot hidden"></span>
+              <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/800018.swf" aria-hidden="true"></span>
+            </button>
+
+            <!-- 5. 事件（官方活动礼盒 package.swf：签到 · 打工 · 专注） -->
+            <button class="action-btn" data-action="event" id="btn-event" title="事件：签到 · 打工 · 专注">
+              <span id="event-alert-dot" class="event-alert-dot hidden"></span>
+              <span class="quick-swf-icon" data-static-swf="./assets/swf/icons/package.swf" aria-hidden="true"></span>
             </button>
           </nav>
         </div>
@@ -279,7 +382,9 @@
       letterbox: 'off',
       scale: 'showAll',
       quality: 'high',
-      allowScriptAccess: false
+      allowScriptAccess: false,
+      warnOnUnsupportedContent: false,
+      showSwfDownload: false
     };
   </script>
   <script src="./assets/ruffle/ruffle.js"></script>

@@ -1,30 +1,104 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'huabao_beauty_pet_v3';
+  const STORAGE_KEY = 'huabao_beauty_pet_v5';
   const DAY_MS = 86400000;
-  const VALID_SCALES = [0.8, 1, 1.25, 1.5];
+  const SICK_DELAY_MS = 24 * 3600 * 1000; // 健康值 <= 0 持续 24h 生病
+  const FOCUS_DURATION_SEC = 40 * 60;     // 40 分钟专注倒计时
+  const WORK_BEANS_PER_HOUR = 300;        // 打工：300 仙豆 / 小时（按秒精确计费防中断）
+  const WORK_BEANS_PER_SEC = WORK_BEANS_PER_HOUR / 3600;
+  const WORK_ENERGY_PER_HOUR = 25;        // 打工精力消耗：25 / 小时（满精力可连续打工约 4 小时）
+  const WORK_ENERGY_PER_SEC = WORK_ENERGY_PER_HOUR / 3600;
+  const SLEEP_ENERGY_PER_SEC = 4 / 60;    // 睡觉恢复精力：4 / 分钟（约 25 分钟回满）
+  const SLEEP_HEALTH_PER_SEC = 1.5 / 60;  // 睡觉恢复健康：1.5 / 分钟（未生病时）
+  const WORK_START_MINS = 10 * 60 + 30;   // 10:30
+  const WORK_END_MINS = 18 * 60 + 30;     // 18:30
+  const WORK_MAX_MS = 8 * 3600 * 1000;    // 单日最多 8 小时（10:30-18:30）
+  const VALID_SCALES = [0.8, 1, 1.2];
+  const VALID_IDLE_INTERVALS = [10, 30, 60, 180, 300, 600];
 
-  // Official Beauty Kingdom 6 forms (3 Normal + 3 Miracle)
-  // Stage duration rules:
-  //   Stage 1 (婴儿 / 奇妙一阶): 7 days  (days 0..6  -> evolves at day 7)
-  //   Stage 2 (成长 / 奇妙二阶): 14 days (days 7..20 -> evolves at day 21)
-  //   Stage 3 (完美 / 奇妙三阶): 21 days (days 21..41 -> at day 42 Normal unlocks optional Miracle evolution!)
+  // 7 Official 《小花仙》 Random Work Locations (each with official map signboard / lotus SWF fixed in top-left!)
+  const WORK_LOCATIONS = {
+    news:      { place: '叶子报馆',       swf: './assets/swf/work/work-news.swf' },
+    orphanage: { place: '花宝孤儿院',     swf: './assets/swf/work/work-orphanage.swf' },
+    lake:      { place: '美丽湖东',       swf: './assets/swf/work/lake-lotus.swf' },
+    cook:      { place: '烹饪屋',         swf: './assets/swf/work/work-cook.swf' },
+    museum:    { place: '博物馆',         swf: './assets/swf/work/work-museum.swf' },
+    theater:   { place: '花精灵选美剧院', swf: './assets/swf/work/work-theater.swf' },
+    cloth:     { place: '服装店',         swf: './assets/swf/work/work-cloth.swf' }
+  };
+  const VALID_WORK_LOCS = Object.keys(WORK_LOCATIONS);
+
+  function pickRandomWorkLocation(excludeKey = null) {
+    const pool = excludeKey ? VALID_WORK_LOCS.filter((k) => k !== excludeKey) : VALID_WORK_LOCS;
+    return pool[Math.floor(Math.random() * pool.length)] || 'news';
+  }
+
+  // Calm, appropriate looping companion animations for 40-min Focus (NO parachute/trampoline!)
+  const FOCUS_MODES = [
+    { clipId: 'happy',  label: '元气陪伴' },
+    { clipId: 'normal', label: '安静陪伴' }
+  ];
+
   const FORMS = {
-    'normal-baby':     { label: '婴儿阶段',   chip: '美丽国 · 婴儿阶段',   miracle: false, swfDir: './assets/swf/beauty/normal-baby',     fallback: './assets/beauty/normal-baby.png' },
-    'normal-growth':   { label: '成长阶段',   chip: '美丽国 · 成长阶段',   miracle: false, swfDir: './assets/swf/beauty/normal-growth',   fallback: './assets/beauty/normal-growth.png' },
-    'normal-perfect':  { label: '完美阶段',   chip: '美丽国 · 完美阶段',   miracle: false, swfDir: './assets/swf/beauty/normal-perfect',  fallback: './assets/beauty/normal-perfect.png' },
-    'miracle-baby':    { label: '奇妙一阶',   chip: '美丽国 · 奇妙一阶',   miracle: true,  swfDir: './assets/swf/beauty/miracle-baby',    fallback: './assets/beauty/miracle-baby.png' },
-    'miracle-growth':  { label: '奇妙二阶',   chip: '美丽国 · 奇妙二阶',   miracle: true,  swfDir: './assets/swf/beauty/miracle-growth',  fallback: './assets/beauty/miracle-growth.png' },
-    'miracle-perfect': { label: '奇妙三阶',   chip: '美丽国 · 奇妙三阶',   miracle: true,  swfDir: './assets/swf/beauty/miracle-perfect', fallback: './assets/beauty/miracle-perfect.png' }
+    'normal-baby':     { label: '婴儿阶段', miracle: false, swfDir: './assets/swf/beauty/normal-baby',     fallback: './assets/beauty/normal-baby.png' },
+    'normal-growth':   { label: '成长阶段', miracle: false, swfDir: './assets/swf/beauty/normal-growth',   fallback: './assets/beauty/normal-growth.png' },
+    'normal-perfect':  { label: '完美阶段', miracle: false, swfDir: './assets/swf/beauty/normal-perfect',  fallback: './assets/beauty/normal-perfect.png' },
+    'miracle-baby':    { label: '奇妙一阶', miracle: true,  swfDir: './assets/swf/beauty/miracle-baby',    fallback: './assets/beauty/miracle-baby.png' },
+    'miracle-growth':  { label: '奇妙二阶', miracle: true,  swfDir: './assets/swf/beauty/miracle-growth',  fallback: './assets/beauty/miracle-growth.png' },
+    'miracle-perfect': { label: '奇妙三阶', miracle: true,  swfDir: './assets/swf/beauty/miracle-perfect', fallback: './assets/beauty/miracle-perfect.png' }
+  };
+  const VALID_FORMS = Object.keys(FORMS);
+
+  // 100% Official 《小花仙》 Item Names, Icons & Prices (from hua_2013.sql)
+  const FEED_ITEMS = [
+    { id: 'feed-1', icon: './assets/swf/icons/800001.swf', name: '露水奶瓶', price: 5,  hunger: 22, mood: 4, health: 3, desc: '5仙豆 · 饱食 +22' },
+    { id: 'feed-2', icon: './assets/swf/icons/800002.swf', name: '浆果',     price: 7,  hunger: 24, mood: 5, health: 3, desc: '7仙豆 · 饱食 +24' },
+    { id: 'feed-3', icon: './assets/swf/icons/800003.swf', name: '莲蓬',     price: 9,  hunger: 28, mood: 7, health: 4, desc: '9仙豆 · 美丽国最爱 饱食 +28' },
+    { id: 'feed-4', icon: './assets/swf/icons/800017.swf', name: '滴答果',   price: 12, hunger: 25, mood: 5, health: 4, desc: '12仙豆 · 饱食 +25' },
+    { id: 'feed-5', icon: './assets/swf/icons/800026.swf', name: '蓝莓果冻', price: 16, hunger: 26, mood: 7, health: 3, desc: '16仙豆 · 饱食 +26' },
+    { id: 'feed-6', icon: './assets/swf/icons/800041.swf', name: '咖啡松饼', price: 19, hunger: 30, mood: 8, health: 2, desc: '19仙豆 · 饱食 +30' }
+  ];
+
+  const CLEAN_ITEMS = [
+    { id: 'clean-1', icon: './assets/swf/icons/800016.swf', name: '泡泡肥皂',   price: 14, clean: 26, mood: 4, health: 4, desc: '14仙豆 · 清洁 +26' },
+    { id: 'clean-2', icon: './assets/swf/icons/800029.swf', name: '莲蓬花洒',   price: 13, clean: 30, mood: 5, health: 5, desc: '13仙豆 · 清洁 +30' },
+    { id: 'clean-3', icon: './assets/swf/icons/800030.swf', name: '美白雪花膏', price: 17, clean: 34, mood: 7, health: 5, desc: '17仙豆 · 清洁 +34' },
+    { id: 'clean-4', icon: './assets/swf/icons/800036.swf', name: '蜂胶淋浴露', price: 8,  clean: 28, mood: 6, health: 4, desc: '8仙豆 · 清洁 +28' }
+  ];
+
+  const MED_ITEMS = [
+    { id: 'med-1', icon: './assets/swf/icons/800018.swf', name: '药用雪莲', price: 25, health: 55, bonus: 25, desc: '25仙豆 · 治愈生病并回复全部状态' }
+  ];
+
+  const PET_ZONES = {
+    head:   { clipId: 'pet-head',   icon: './assets/swf/icons/800014.swf', label: '摸头',   mood: 15, toast: '摸摸头好舒服~ 心情 +15' },
+    cheek:  { clipId: 'pet-cheek',  icon: './assets/swf/icons/800019.swf', label: '亲脸蛋', mood: 18, toast: '亲亲脸蛋羞羞~ 心情 +18' },
+    tickle: { clipId: 'pet-tickle', icon: './assets/swf/icons/800020.swf', label: '挠痒痒', mood: 15, toast: '挠痒痒咯咯笑~ 心情 +15' }
   };
 
-  const VALID_FORMS = Object.keys(FORMS);
-  const IDLE_PHRASES = [
-    '美丽湖东赏花中',
-    '梳理玫瑰花瓣裙',
-    '调配香甜花粉中',
-    '收集晨露花蜜中'
+  // Spontaneous idle desktop actions so Huabao feels alive
+  const IDLE_ACTIONS = [
+    { clipId: 'focus-1', wide: true,  label: '偷偷玩蒲公英降落伞~', dur: 4500 },
+    { clipId: 'focus-2', wide: true,  label: '在弹簧床上蹦哒哒~',   dur: 4500 },
+    { clipId: 'focus-3', wide: true,  label: '转个圈圈撒花露~',     dur: 4500 },
+    { clipId: 'happy',   wide: false, label: '开心扑扇小翅膀~',     dur: 3400 }
+  ];
+
+  // Flower Angel Tarot Deck (12 Classic Arcana with Flower Language)
+  const TAROT_DECK = [
+    { name: '0 · 愚者',   flower: '蒲公英 · 自由与新旅程', up: '适合大胆尝试新事物，保持好奇心，会有意外的小惊喜降临。', rev: '行动前多留一份细心，别被一时冲动带偏了节奏。' },
+    { name: 'I · 魔术师', flower: '星辰花 · 灵感与创造',   up: '今天思维敏捷、创意满满，手里正在推进的事情会非常顺利！', rev: '想法很多但容易分心，先挑最重要的一件事完成吧。' },
+    { name: 'II · 女祭司', flower: '月见草 · 直觉与宁静',  up: '倾听内心的声音，安静独处反而能帮你看清真正的答案。', rev: '别把小烦恼闷在心里，和信任的人聊聊会轻松很多。' },
+    { name: 'III · 女皇', flower: '山茶花 · 丰盛与温柔',   up: '被爱与好运包围的一天，适合犒劳自己、享受美食与好心情。', rev: '记得先把自己的电量充满，再照顾别人的情绪哦。' },
+    { name: 'VI · 恋人',  flower: '铃兰 · 默契与选择',     up: '人际与情感运超棒，真诚表达会收获温暖的回应。', rev: '面临二选一时不必焦虑，选让你心里更踏实的那个。' },
+    { name: 'VII · 战车', flower: '向日葵 · 突破与胜利',   up: '行动力爆棚！咬定目标往前冲，很快就会看到漂亮的结果。', rev: '稍微放慢脚步调整方向，比盲目加速更有效率。' },
+    { name: 'IX · 隐士',  flower: '雪莲 · 沉淀与自省',     up: '适合专注学习、复盘总结，沉淀下来的力量会让你更闪耀。', rev: '别太苛求完美，偶尔给自己放个小假也很好。' },
+    { name: 'X · 命运之轮', flower: '四叶草 · 转机与好运', up: '幸运的风吹向你啦！顺势而为，可能会遇到意想不到的好机会。', rev: '小插曲只是暂时的，保持平常心很快就会雨过天晴。' },
+    { name: 'XIV · 节制', flower: '薰衣草 · 平衡与治愈',   up: '身心节奏刚刚好，适合整理生活、与人和解、温柔推进计划。', rev: '注意劳逸结合，别熬夜也别给自己排太满的日程。' },
+    { name: 'XVII · 星星', flower: '蓝风铃 · 希望与星光',  up: '心怀期待就会有回响，你坚持的小目标正在悄悄发芽。', rev: '别因为一时没看到结果就怀疑自己，星光一直都在。' },
+    { name: 'XIX · 太阳', flower: '金盏花 · 灿烂与喜悦',   up: '元气满满的大吉之日！笑容会为你吸引来双倍的好运与赞美。', rev: '虽然有点小疲惫，但好消息已经在路上了，别灰心。' },
+    { name: 'XXI · 世界', flower: '拉贝尔圣花 · 圆满与收获', up: '阶段性的努力迎来圆满收尾，准备好迎接更精彩的下一章吧！', rev: '离终点只差最后一步小收尾，再坚持一下就完美啦。' }
   ];
 
   const DEFAULT_STATE = {
@@ -34,23 +108,38 @@
     manualForm: 'normal-baby',
     adoptedAt: Date.now(),
     miracleStartedAt: null,
+    beans: 500,
+    lastCheckinDate: '',
+    inventory: { 'feed-3': 2, 'clean-1': 1 },
+    workStartedAt: null,
+    workLocation: 'news',
+    workBankedBeans: 0,
+    sleepStartedAt: null,
+    lastTarot: null,
+    lastLetterGenDate: '',
+    letters: [],
+    memos: [],
+    weatherCity: '',
     hunger: 86,
     clean: 90,
     mood: 88,
+    energy: 90,
     health: 96,
+    healthZeroSince: null,
+    isSick: false,
     scale: 1,
     alwaysShowBar: false,
     muted: false,
+    idleAnimEnabled: true,
+    idleAnimIntervalSec: 30,
     lastSavedAt: Date.now()
   };
 
-  let state = { ...DEFAULT_STATE };
-  let customAssets = {};
-  let panelOpen = false;
-  let activeTab = 'stats';
-  let currentAction = null;
+  let state = { ...DEFAULT_STATE, inventory: { ...DEFAULT_STATE.inventory } };
+  let activePanel = null; // null | 'status' | 'growth' | 'feed' | 'clean' | 'event'
+  let currentAction = null; // { kind: 'feed'|'clean'|'med'|'pet'|'idle-anim', clipId, label, wide }
   let actionTimer = null;
-  let fxInterval = null;
+  let idleAnimTimer = null;
   let hoverHideTimer = null;
   let isDragging = false;
   let pointerDown = false;
@@ -58,52 +147,155 @@
   let dragStartY = 0;
   let lastPointerX = 0;
   let swayResetTimer = null;
-  let lastInteractionAt = Date.now();
-  let phraseIndex = 0;
+  let phraseTick = 0;
   let audioCtx = null;
+
+  // Focus Timer State
+  let focusRemainingSec = FOCUS_DURATION_SEC;
+  let focusRunning = false;
+  let focusInterval = null;
+  let focusAnimIndex = 0;
+
+  // Ruffle State
   let rufflePlayer = null;
   let ruffleReady = false;
   let currentSwfUrl = '';
+  let activeIconPlayers = [];
 
   // DOM References
   const appShell = document.getElementById('app-shell');
   const sidePanel = document.getElementById('side-panel');
+  const panelTitleEl = document.getElementById('panel-title');
+  const panelBeansNum = document.getElementById('panel-beans-num');
+  const panelGrowthBtn = document.getElementById('panel-growth-btn');
+  const panelBackBtn = document.getElementById('panel-back-btn');
   const panelCloseBtn = document.getElementById('panel-close-btn');
-  const panelTabs = Array.from(document.querySelectorAll('.panel-tab'));
-  const tabStats = document.getElementById('tab-stats');
-  const tabGrowth = document.getElementById('tab-growth');
+  const views = {
+    status:  document.getElementById('view-status'),
+    growth:  document.getElementById('view-growth'),
+    feed:    document.getElementById('view-feed'),
+    clean:   document.getElementById('view-clean'),
+    health:  document.getElementById('view-health'),
+    event:   document.getElementById('view-event'),
+    focus:   document.getElementById('view-focus'),
+    tarot:   document.getElementById('view-tarot'),
+    letter:  document.getElementById('view-letter'),
+    memo:    document.getElementById('view-memo'),
+    weather: document.getElementById('view-weather')
+  };
+  const EVENT_SUBVIEWS = ['focus', 'tarot', 'letter', 'memo', 'weather'];
+  let openLetterIdx = null;
+  let lastWeatherData = null;
   const petCol = document.getElementById('pet-column');
   const stageEl = document.getElementById('pet-stage');
   const swayEl = document.getElementById('huabao-sway');
   const ruffleHostEl = document.getElementById('ruffle-host');
   const petVectorEl = document.getElementById('pet-vector');
-  const moodBadgeEl = document.getElementById('mood-badge');
+  const workPropLayer = document.getElementById('work-prop-layer');
+  const sleepZzzLayer = document.getElementById('sleep-zzz-layer');
+  const focusFloatPill = document.getElementById('focus-float-pill');
   const fxLayer = document.getElementById('fx-layer');
   const toastLayer = document.getElementById('toast-layer');
-  const nameEl = document.getElementById('pet-name');
-  const statusEl = document.getElementById('pet-status');
+  const petZoneFxEl = document.getElementById('pet-zone-fx');
+  const nameDisplayEl = document.getElementById('pet-name');
+  const statusDisplayEl = document.getElementById('pet-status');
   const actionButtons = Array.from(document.querySelectorAll('.action-btn'));
-  const metaStageChip = document.getElementById('meta-stage-chip');
+  const healthAlertDot = document.getElementById('health-alert-dot');
+  const eventAlertDot = document.getElementById('event-alert-dot');
+
+  // Status & Growth Controls
+  const nameInput = document.getElementById('name-input');
+  const nameSaveBtn = document.getElementById('name-save-btn');
   const barHunger = document.getElementById('bar-hunger');
   const barClean = document.getElementById('bar-clean');
   const barMood = document.getElementById('bar-mood');
+  const barEnergy = document.getElementById('bar-energy');
   const barHealth = document.getElementById('bar-health');
   const barGrowth = document.getElementById('bar-growth');
   const valHunger = document.getElementById('val-hunger');
   const valClean = document.getElementById('val-clean');
   const valMood = document.getElementById('val-mood');
+  const valEnergy = document.getElementById('val-energy');
   const valHealth = document.getElementById('val-health');
-  const growthLabelEl = document.getElementById('growth-label');
-  const growthDaysTextEl = document.getElementById('growth-days-text');
-  const growthHintEl = document.getElementById('growth-hint');
-  const muteBtn = document.getElementById('mute-btn');
+  const healthMedSlot = document.getElementById('health-med-slot');
+  const medBuyPlus = document.getElementById('med-buy-plus');
+  const healthHoverHint = document.getElementById('health-hover-hint');
+  const sleepStatusTag = document.getElementById('sleep-status-tag');
+  const sleepSlotName = document.getElementById('sleep-slot-name');
+  const sleepSlotSub = document.getElementById('sleep-slot-sub');
+  const sleepToggleBtn = document.getElementById('sleep-toggle-btn');
+  const growthStageLabel = document.getElementById('growth-stage-label');
+  const growthDaysText = document.getElementById('growth-days-text');
+  const growthRealLabel = document.getElementById('growth-real-label');
+  const growthRealText = document.getElementById('growth-real-text');
+  const barGrowthReal = document.getElementById('bar-growth-real');
   const scaleButtons = Array.from(document.querySelectorAll('.scale-btn'));
-  const stageButtons = Array.from(document.querySelectorAll('.stage-btn'));
+  const muteBtn = document.getElementById('mute-btn');
+  const muteSlash = document.getElementById('mute-slash');
+  const idleAnimToggle = document.getElementById('idle-anim-toggle');
+  const idleAnimInterval = document.getElementById('idle-anim-interval');
   const autoGrowCheckbox = document.getElementById('auto-grow-checkbox');
+  const stageButtons = Array.from(document.querySelectorAll('.stage-btn'));
   const toggleMiracleBtn = document.getElementById('toggle-miracle-btn');
+  const growthHintEl = document.getElementById('growth-hint');
 
-  function clamp(n, min, max) {
-    return Math.max(min, Math.min(max, n));
+  // Item & Event Controls
+  const feedGrid = document.getElementById('feed-grid');
+  const feedHint = document.getElementById('feed-hint');
+  const cleanGrid = document.getElementById('clean-grid');
+  const cleanHint = document.getElementById('clean-hint');
+  const tileCheckin = document.getElementById('tile-checkin');
+  const tileCheckinDot = document.getElementById('tile-checkin-dot');
+  const tileCheckinLabel = document.getElementById('tile-checkin-label');
+  const tileWork = document.getElementById('tile-work');
+  const tileWorkBadge = document.getElementById('tile-work-badge');
+  const tileWorkLabel = document.getElementById('tile-work-label');
+  const tileFocus = document.getElementById('tile-focus');
+  const tileFocusBadge = document.getElementById('tile-focus-badge');
+  const tileFocusLabel = tileFocus.querySelector('.tile-label');
+  const tileTarot = document.getElementById('tile-tarot');
+  const tileLetter = document.getElementById('tile-letter');
+  const tileLetterBadge = document.getElementById('tile-letter-badge');
+  const tileMemo = document.getElementById('tile-memo');
+  const tileWeather = document.getElementById('tile-weather');
+  const eventSummaryHint = document.getElementById('event-summary-hint');
+  const focusPanelClock = document.getElementById('focus-panel-clock');
+  const focusToggleBtn = document.getElementById('focus-toggle-btn');
+  const focusResetBtn = document.getElementById('focus-reset-btn');
+  const tarotCardName = document.getElementById('tarot-card-name');
+  const tarotOrientTag = document.getElementById('tarot-orient-tag');
+  const tarotFlowerLine = document.getElementById('tarot-flower-line');
+  const tarotMeaning = document.getElementById('tarot-meaning');
+  const tarotDrawBtn = document.getElementById('tarot-draw-btn');
+  const mailboxList = document.getElementById('mailbox-list');
+  const letterDetail = document.getElementById('letter-detail');
+  const letterTitle = document.getElementById('letter-title');
+  const letterDate = document.getElementById('letter-date');
+  const letterBody = document.getElementById('letter-body');
+  const letterSign = document.getElementById('letter-sign');
+  const letterBackListBtn = document.getElementById('letter-back-list-btn');
+  const memoInput = document.getElementById('memo-input');
+  const memoAddBtn = document.getElementById('memo-add-btn');
+  const memoList = document.getElementById('memo-list');
+  const weatherCityInput = document.getElementById('weather-city-input');
+  const weatherQueryBtn = document.getElementById('weather-query-btn');
+  const weatherCityTitle = document.getElementById('weather-city-title');
+  const weatherDateTag = document.getElementById('weather-date-tag');
+  const weatherMainLine = document.getElementById('weather-main-line');
+  const weatherTipLine = document.getElementById('weather-tip-line');
+
+  function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+  function todayDateKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   }
 
   function postHostMessage(payload) {
@@ -116,85 +308,153 @@
     return false;
   }
 
-  // ===== 7 / 14 / 21-Day Growth & Miracle Calculation =====
-  function computeGrowthProgress() {
+  // ===== Sickness Check =====
+  function updateSicknessTracker() {
+    if (state.isSick) return;
+    if (state.health <= 0) {
+      if (!state.healthZeroSince) state.healthZeroSince = Date.now();
+      else if (Date.now() - state.healthZeroSince >= SICK_DELAY_MS) {
+        state.isSick = true;
+        showToast('健康值归零满24小时，花宝生病啦!');
+      }
+    } else {
+      state.healthZeroSince = null;
+    }
+  }
+
+  // ===== Strict 7/14/21-Day Growth (Progress ALWAYS Preserved!) =====
+  function computeRealGrowth() {
     const now = Date.now();
     const normalDays = Math.max(0, (now - state.adoptedAt) / DAY_MS);
-    const miracleDays = state.isMiracle && state.miracleStartedAt
-      ? Math.max(0, (now - state.miracleStartedAt) / DAY_MS)
-      : 0;
+    const normalPerfectFull = normalDays >= 42; // 7 + 14 + 21 = 42 days
 
-    // 7d baby + 14d growth (day 21) + 21d perfect (day 42)
-    const normalCanAwakenMiracle = normalDays >= 42;
-
-    if (!state.autoGrow) {
-      const f = FORMS[state.manualForm] || FORMS['normal-baby'];
+    // Only accumulate Miracle growth if Normal Perfect is full AND user awakened Miracle!
+    const activeMiracleGrowth = normalPerfectFull && state.isMiracle && state.miracleStartedAt;
+    if (activeMiracleGrowth) {
+      const mDays = Math.max(0, (now - state.miracleStartedAt) / DAY_MS);
+      if (mDays < 7) {
+        return {
+          realFormId: 'miracle-baby',
+          realStageLabel: '奇妙一阶',
+          realDaysText: `第 ${Math.floor(mDays) + 1} / 7 天`,
+          realPct: clamp((mDays / 7) * 100, 6, 100),
+          normalPerfectFull: true,
+          activeMiracleGrowth: true
+        };
+      }
+      if (mDays < 21) {
+        const inS = mDays - 7;
+        return {
+          realFormId: 'miracle-growth',
+          realStageLabel: '奇妙二阶',
+          realDaysText: `第 ${Math.floor(inS) + 1} / 14 天`,
+          realPct: clamp((inS / 14) * 100, 6, 100),
+          normalPerfectFull: true,
+          activeMiracleGrowth: true
+        };
+      }
+      const inP = mDays - 21;
+      const done = inP >= 21;
       return {
-        formId: state.manualForm,
-        isMiracle: f.miracle,
-        stageLabel: f.label,
-        progressLabel: '手动预览形态',
-        daysText: f.miracle ? '奇妙花宝' : '普通花宝',
-        pct: 100,
-        normalCanAwakenMiracle
+        realFormId: 'miracle-perfect',
+        realStageLabel: '奇妙三阶',
+        realDaysText: done ? '奇妙圆满 ✿' : `第 ${Math.min(21, Math.floor(inP) + 1)} / 21 天`,
+        realPct: clamp((inP / 21) * 100, 6, 100),
+        normalPerfectFull: true,
+        activeMiracleGrowth: true
       };
     }
 
-    const prefix = state.isMiracle ? 'miracle' : 'normal';
-    const elapsed = state.isMiracle ? miracleDays : normalDays;
-
-    if (elapsed < 7) {
-      const dayNum = Math.floor(elapsed) + 1;
+    // Normal 7 / 14 / 21 days
+    if (normalDays < 7) {
       return {
-        formId: `${prefix}-baby`,
-        isMiracle: state.isMiracle,
-        stageLabel: FORMS[`${prefix}-baby`].label,
-        progressLabel: state.isMiracle ? '奇妙一阶进度' : '婴儿期进度',
-        daysText: `第 ${dayNum} / 7 天`,
-        pct: clamp((elapsed / 7) * 100, 6, 100),
-        normalCanAwakenMiracle
+        realFormId: 'normal-baby',
+        realStageLabel: '婴儿阶段',
+        realDaysText: `第 ${Math.floor(normalDays) + 1} / 7 天`,
+        realPct: clamp((normalDays / 7) * 100, 6, 100),
+        normalPerfectFull: false,
+        activeMiracleGrowth: false
       };
     }
-
-    if (elapsed < 21) {
-      const inStage = elapsed - 7;
-      const dayNum = Math.floor(inStage) + 1;
+    if (normalDays < 21) {
+      const inS = normalDays - 7;
       return {
-        formId: `${prefix}-growth`,
-        isMiracle: state.isMiracle,
-        stageLabel: FORMS[`${prefix}-growth`].label,
-        progressLabel: state.isMiracle ? '奇妙二阶进度' : '成长期进度',
-        daysText: `第 ${dayNum} / 14 天`,
-        pct: clamp((inStage / 14) * 100, 6, 100),
-        normalCanAwakenMiracle
+        realFormId: 'normal-growth',
+        realStageLabel: '成长阶段',
+        realDaysText: `第 ${Math.floor(inS) + 1} / 14 天`,
+        realPct: clamp((inS / 14) * 100, 6, 100),
+        normalPerfectFull: false,
+        activeMiracleGrowth: false
       };
     }
-
-    const inPerfect = elapsed - 21;
-    const dayNum = Math.min(21, Math.floor(inPerfect) + 1);
-    const completed = inPerfect >= 21;
+    const inP = normalDays - 21;
     return {
-      formId: `${prefix}-perfect`,
-      isMiracle: state.isMiracle,
-      stageLabel: FORMS[`${prefix}-perfect`].label,
-      progressLabel: completed
-        ? (state.isMiracle ? '奇妙完美圆满' : '可觉醒奇妙花宝!')
-        : (state.isMiracle ? '奇妙三阶进度' : '完美期进度'),
-      daysText: completed ? '已满 21 天 ✿' : `第 ${dayNum} / 21 天`,
-      pct: clamp((inPerfect / 21) * 100, 6, 100),
-      normalCanAwakenMiracle
+      realFormId: 'normal-perfect',
+      realStageLabel: '完美阶段',
+      realDaysText: normalPerfectFull ? '满21天 · 可觉醒奇妙!' : `第 ${Math.min(21, Math.floor(inP) + 1)} / 21 天`,
+      realPct: clamp((inP / 21) * 100, 6, 100),
+      normalPerfectFull,
+      activeMiracleGrowth: false
     };
   }
 
-  // ===== Soft Synthesized Fairy Chimes =====
-  function playChime(notes, volume = 0.075) {
+  function resolveDisplayForm() {
+    const real = computeRealGrowth();
+    const formId = state.autoGrow ? real.realFormId : (FORMS[state.manualForm] ? state.manualForm : real.realFormId);
+    const meta = FORMS[formId] || FORMS['normal-baby'];
+    return { ...real, formId, isMiracle: meta.miracle, displayLabel: meta.label };
+  }
+
+  // ===== Work Shift Calculations (300 Xiandou/h, 10:30-18:30 Only, Per-Second Interruption-Proof) =====
+  let lastMenuBarText = null;
+  function syncMenuBarEarnings(text) {
+    if (lastMenuBarText === text) return;
+    lastMenuBarText = text;
+    postHostMessage({ type: 'updateMenuBar', text });
+  }
+
+  function isWithinWorkHours(d = new Date()) {
+    const mins = d.getHours() * 60 + d.getMinutes();
+    return mins >= WORK_START_MINS && mins < WORK_END_MINS;
+  }
+
+  function workCutoffMsForStart(startedAt) {
+    const d = new Date(startedAt);
+    d.setHours(18, 30, 0, 0);
+    return d.getTime();
+  }
+
+  function getWorkStats() {
+    const loc = WORK_LOCATIONS[state.workLocation] || WORK_LOCATIONS.news;
+    if (!state.workStartedAt) return { working: false, elapsedSec: 0, earnedExact: 0, loc };
+    const effectiveNow = Math.min(Date.now(), workCutoffMsForStart(state.workStartedAt));
+    const elapsedMs = clamp(effectiveNow - state.workStartedAt, 0, WORK_MAX_MS);
+    const elapsedSec = Math.floor(elapsedMs / 1000);
+    const earnedExact = elapsedSec * WORK_BEANS_PER_SEC;
+    return { working: true, elapsedSec, earnedExact, loc };
+  }
+
+  function enforceWorkHours(autoNotify = true) {
+    if (!state.workStartedAt) return false;
+    const pastCutoff = Date.now() >= workCutoffMsForStart(state.workStartedAt) || !isWithinWorkHours();
+    if (!pastCutoff) return false;
+    const earned = settleWorkEarnings(true);
+    if (autoNotify) {
+      playChime([[659.25, 0, 0.1], [880, 0.1, 0.22]], 0.065);
+      showToast(`已过 18:30，花宝下班啦！自动结算 +${earned.toFixed(2)} 豆`);
+    }
+    saveState();
+    return true;
+  }
+
+  // ===== Soft Chimes =====
+  function playChime(notes, volume = 0.07) {
     if (state.muted) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       if (!audioCtx) audioCtx = new AudioCtx();
       if (audioCtx.state === 'suspended') audioCtx.resume();
-
       const now = audioCtx.currentTime;
       notes.forEach(([freq, delay, dur]) => {
         const osc = audioCtx.createOscillator();
@@ -212,73 +472,96 @@
     } catch (_) {}
   }
 
-  function playActionSound(action) {
-    if (action === 'feed') {
-      playChime([[523.25, 0, 0.13], [659.25, 0.09, 0.14], [783.99, 0.18, 0.2]]);
-    } else if (action === 'clean') {
-      playChime([[587.33, 0, 0.11], [739.99, 0.08, 0.11], [880, 0.16, 0.13], [1174.66, 0.24, 0.22]], 0.06);
-    } else if (action === 'play') {
-      playChime([[659.25, 0, 0.09], [783.99, 0.08, 0.09], [987.77, 0.16, 0.11], [1046.5, 0.25, 0.24]], 0.07);
-    } else if (action === 'pet') {
-      playChime([[698.46, 0, 0.13], [880, 0.1, 0.2]], 0.06);
-    }
-  }
-
-  // ===== Persistence & Layout Sync =====
+  // ===== Persistence & Window Layout =====
   function saveState() {
     state.lastSavedAt = Date.now();
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
     postHostMessage({ type: 'saveState', state });
   }
 
   function syncWindowLayout() {
     document.documentElement.style.setProperty('--pet-scale', String(state.scale));
-    appShell.dataset.panelOpen = panelOpen ? 'true' : 'false';
-    sidePanel.classList.toggle('hidden', !panelOpen);
-    postHostMessage({ type: 'setLayout', panelOpen, scale: state.scale });
+    const open = activePanel !== null;
+    appShell.dataset.panelOpen = open ? 'true' : 'false';
+    sidePanel.classList.toggle('hidden', !open);
+    postHostMessage({ type: 'setLayout', panelOpen: open, scale: state.scale });
   }
 
   function applyLoadedState(raw) {
     if (!raw || typeof raw !== 'object') return;
-    const scale = VALID_SCALES.includes(Number(raw.scale)) ? Number(raw.scale) : DEFAULT_STATE.scale;
+    const scale = VALID_SCALES.includes(Number(raw.scale)) ? Number(raw.scale) : 1;
     const manualForm = VALID_FORMS.includes(raw.manualForm) ? raw.manualForm : DEFAULT_STATE.manualForm;
 
     const merged = {
       ...DEFAULT_STATE,
       ...raw,
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 10) : DEFAULT_STATE.name,
-      autoGrow: raw.autoGrow === undefined ? DEFAULT_STATE.autoGrow : Boolean(raw.autoGrow),
+      autoGrow: raw.autoGrow === undefined ? true : Boolean(raw.autoGrow),
       isMiracle: Boolean(raw.isMiracle),
       manualForm,
       adoptedAt: Number(raw.adoptedAt) || Date.now(),
       miracleStartedAt: raw.miracleStartedAt ? Number(raw.miracleStartedAt) : null,
+      beans: Math.max(0, Number(raw.beans ?? DEFAULT_STATE.beans)),
+      lastCheckinDate: typeof raw.lastCheckinDate === 'string' ? raw.lastCheckinDate : '',
+      inventory: raw.inventory && typeof raw.inventory === 'object' ? { ...raw.inventory } : { ...DEFAULT_STATE.inventory },
+      workStartedAt: raw.workStartedAt ? Number(raw.workStartedAt) : null,
+      workLocation: VALID_WORK_LOCS.includes(raw.workLocation) ? raw.workLocation : 'news',
+      workBankedBeans: Math.max(0, Number(raw.workBankedBeans || 0)),
+      sleepStartedAt: raw.sleepStartedAt ? Number(raw.sleepStartedAt) : null,
+      lastTarot: raw.lastTarot && typeof raw.lastTarot === 'object' ? raw.lastTarot : null,
+      lastLetterGenDate: typeof raw.lastLetterGenDate === 'string' ? raw.lastLetterGenDate : '',
+      letters: Array.isArray(raw.letters) ? raw.letters.slice(0, 24) : [],
+      memos: Array.isArray(raw.memos) ? raw.memos.slice(0, 40) : [],
+      weatherCity: typeof raw.weatherCity === 'string' ? raw.weatherCity : '',
       scale,
       alwaysShowBar: Boolean(raw.alwaysShowBar),
       hunger: clamp(Number(raw.hunger ?? DEFAULT_STATE.hunger), 0, 100),
       clean: clamp(Number(raw.clean ?? DEFAULT_STATE.clean), 0, 100),
       mood: clamp(Number(raw.mood ?? DEFAULT_STATE.mood), 0, 100),
+      energy: clamp(Number(raw.energy ?? DEFAULT_STATE.energy), 0, 100),
       health: clamp(Number(raw.health ?? DEFAULT_STATE.health), 0, 100),
-      muted: Boolean(raw.muted)
+      healthZeroSince: raw.healthZeroSince ? Number(raw.healthZeroSince) : null,
+      isSick: Boolean(raw.isSick),
+      muted: Boolean(raw.muted),
+      idleAnimEnabled: raw.idleAnimEnabled === undefined ? true : Boolean(raw.idleAnimEnabled),
+      idleAnimIntervalSec: VALID_IDLE_INTERVALS.includes(Number(raw.idleAnimIntervalSec)) ? Number(raw.idleAnimIntervalSec) : DEFAULT_STATE.idleAnimIntervalSec
     };
 
-    const elapsedHours = Math.max(0, (Date.now() - Number(raw.lastSavedAt || Date.now())) / 3600000);
+    const elapsedSecTotal = Math.max(0, (Date.now() - Number(raw.lastSavedAt || Date.now())) / 1000);
+    const elapsedHours = elapsedSecTotal / 3600;
+    if (merged.sleepStartedAt && elapsedSecTotal > 5) {
+      merged.energy = clamp(merged.energy + elapsedSecTotal * SLEEP_ENERGY_PER_SEC, 0, 100);
+      if (!merged.isSick) merged.health = clamp(merged.health + elapsedSecTotal * SLEEP_HEALTH_PER_SEC, 0, 100);
+      if (merged.energy >= 100 && (merged.isSick || merged.health >= 100)) {
+        merged.sleepStartedAt = null;
+      }
+    } else if (merged.workStartedAt && elapsedSecTotal > 5) {
+      const effNow = Math.min(Date.now(), workCutoffMsForStart(merged.workStartedAt));
+      const workSec = Math.max(0, (effNow - Number(raw.lastSavedAt || Date.now())) / 1000);
+      merged.energy = clamp(merged.energy - workSec * WORK_ENERGY_PER_SEC, 0, 100);
+    }
+
     if (elapsedHours > 0.25) {
-      merged.hunger = Math.round(clamp(merged.hunger - Math.min(35, elapsedHours * 4), 22, 100));
-      merged.clean = Math.round(clamp(merged.clean - Math.min(30, elapsedHours * 3), 25, 100));
-      merged.mood = Math.round(clamp(merged.mood - Math.min(28, elapsedHours * 3), 28, 100));
-      if (merged.hunger < 35 || merged.clean < 35) {
-        merged.health = Math.round(clamp(merged.health - Math.min(20, elapsedHours * 2), 40, 100));
+      merged.hunger = Math.round(clamp(merged.hunger - Math.min(45, elapsedHours * 4), 0, 100));
+      merged.clean = Math.round(clamp(merged.clean - Math.min(40, elapsedHours * 3), 0, 100));
+      merged.mood = Math.round(clamp(merged.mood - Math.min(35, elapsedHours * 3), 0, 100));
+      if (merged.hunger < 25 || merged.clean < 25) {
+        merged.health = Math.round(clamp(merged.health - Math.min(40, elapsedHours * 3), 0, 100));
       }
     }
 
     state = merged;
+    updateSicknessTracker();
+    enforceWorkHours(false);
+    ensureDailyLetters();
+    nameInput.value = state.name;
+    weatherCityInput.value = state.weatherCity;
     renderAll();
     syncWindowLayout();
+    rescheduleIdleAction();
   }
 
-  // ===== Hover Reveal Logic =====
+  // ===== Hover Reveal =====
   function revealTools() {
     clearTimeout(hoverHideTimer);
     appShell.classList.add('tools-visible');
@@ -287,9 +570,7 @@
   function scheduleHideTools() {
     clearTimeout(hoverHideTimer);
     hoverHideTimer = setTimeout(() => {
-      if (!panelOpen && !isDragging && nameEl.getAttribute('contenteditable') !== 'true') {
-        appShell.classList.remove('tools-visible');
-      }
+      if (!activePanel && !isDragging) appShell.classList.remove('tools-visible');
     }, 260);
   }
 
@@ -298,29 +579,38 @@
   sidePanel.addEventListener('mouseenter', revealTools);
   sidePanel.addEventListener('mouseleave', scheduleHideTools);
 
-  // ===== Visual State & Rendering =====
-  function computePassiveState() {
-    if (state.hunger < 32 || state.mood < 28 || state.health < 45) return 'hungry';
-    if (Date.now() - lastInteractionAt > 240000) return 'sleep';
-    return 'idle';
-  }
-
+  // ===== Dynamic Stat-Driven Status Text =====
   function computeStatusInfo() {
-    if (currentAction === 'feed') return { text: '咔嚓吃莲蓬~', attention: false };
-    if (currentAction === 'clean') return { text: '露珠泡泡浴~', attention: false };
-    if (currentAction === 'play') return { text: '花仙魔法转圈~', attention: false };
-    if (currentAction === 'pet') return { text: '开心蹭蹭主人', attention: false };
+    if (currentAction) {
+      if (currentAction.kind === 'feed') return { text: `正在吃${currentAction.label}~`, attention: false };
+      if (currentAction.kind === 'clean') return { text: `用${currentAction.label}洗香香~`, attention: false };
+      if (currentAction.kind === 'med') return { text: `服用${currentAction.label}治病中~`, attention: false };
+      if (currentAction.kind === 'pet') return { text: `${currentAction.label}好开心~`, attention: false };
+      if (currentAction.kind === 'idle-anim') return { text: currentAction.label, attention: false };
+    }
     if (isDragging) return { text: '飞高高啦!', attention: false };
+    if (state.isSick) return { text: '生病发烧啦，快去治病!', attention: true };
+    if (state.health <= 0 && state.healthZeroSince) {
+      const leftH = Math.max(1, Math.ceil((SICK_DELAY_MS - (Date.now() - state.healthZeroSince)) / 3600000));
+      return { text: `快生病了(${leftH}h)，快照顾我!`, attention: true };
+    }
+    const work = getWorkStats();
+    if (work.working) return { text: `打工中：${work.loc.place}`, attention: false };
+    if (state.sleepStartedAt) return { text: '香香睡觉中... Zzz', attention: false };
+    if (focusRunning) return { text: `专注 ${formatMMSS(focusRemainingSec)}`, attention: false };
+    if (state.energy < 20) return { text: '困困啦，想去睡一觉~', attention: true };
+    if (state.hunger < 35) return { text: '肚子饿扁啦，想吃莲蓬~', attention: true };
+    if (state.clean < 35) return { text: '翅膀脏兮兮，想洗泡泡澡~', attention: true };
+    if (state.mood < 35) return { text: '有点孤单，点我摸摸嘛~', attention: true };
+    if (state.hunger < 62) return { text: '有点嘴馋，想吃小点心', attention: false };
+    if (state.clean < 62) return { text: '沾了点花粉，想擦擦翅膀', attention: false };
+    if (state.mood < 62) return { text: '在美丽湖东等你摸摸~', attention: false };
 
-    if (state.health < 45) return { text: '快去孤儿院啦!', attention: true };
-    if (state.hunger < 35) return { text: '想吃莲蓬啦', attention: true };
-    if (state.clean < 35) return { text: '花粉沾满翅膀啦', attention: true };
-    if (state.mood < 35) return { text: '想玩花仙魔法球', attention: true };
-    if (computePassiveState() === 'sleep') return { text: '花蕊里打盹 zZ', attention: false };
-
-    return { text: IDLE_PHRASES[phraseIndex % IDLE_PHRASES.length], attention: false };
+    const happyPhrases = ['元气满满在美丽湖东赏花', '香喷喷地梳理花瓣裙', '心情超好，花露亮晶晶'];
+    return { text: happyPhrases[phraseTick % happyPhrases.length], attention: false };
   }
 
+  // ===== Ruffle SWF Player =====
   function initRufflePlayer() {
     if (rufflePlayer || !window.RufflePlayer) return;
     try {
@@ -330,47 +620,60 @@
       ruffleHostEl.innerHTML = '';
       ruffleHostEl.appendChild(rufflePlayer);
       ruffleReady = true;
-    } catch (_) {
-      ruffleReady = false;
-    }
+    } catch (_) { ruffleReady = false; }
   }
 
-  function resolveOfficialSwf(formId, visualState) {
+  function resolveOfficialSwf(formId) {
     const meta = FORMS[formId] || FORMS['normal-baby'];
     const dir = meta.swfDir;
-    // Care actions (feed / clean / play) all play native 500x400 centered game Flash animations!
-    if (visualState === 'feed')  return { url: `${dir}/feed.swf`,  wideCenter: true,  nativeAction: true };
-    if (visualState === 'clean') return { url: `${dir}/clean.swf`, wideCenter: true,  nativeAction: true };
-    if (visualState === 'play')  return { url: `${dir}/play.swf`,  wideCenter: true,  nativeAction: true };
 
-    // Normal stages have compact init SWFs for happy / hungry / dirty / normal
-    if (!meta.miracle) {
-      if (visualState === 'pet')    return { url: `${dir}/happy.swf`,  wideCenter: false, nativeAction: false };
-      if (visualState === 'hungry') return { url: `${dir}/hungry.swf`, wideCenter: false, nativeAction: false };
-      if (state.clean < 38)         return { url: `${dir}/dirty.swf`,  wideCenter: false, nativeAction: false };
+    if (currentAction) {
+      if (currentAction.kind === 'idle-anim') {
+        if (currentAction.clipId === 'happy' && meta.miracle) {
+          return { url: `${dir}/happy.swf`, wideCenter: true, nativeAction: true };
+        }
+        return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: Boolean(currentAction.wide), nativeAction: Boolean(currentAction.wide) };
+      }
+      return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: true, nativeAction: true };
+    }
+
+    if (state.isSick) {
+      return meta.miracle
+        ? { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false }
+        : { url: `${dir}/ill.swf`, wideCenter: false, nativeAction: false };
+    }
+
+    if (state.sleepStartedAt) {
+      // Original 2013 Beauty Kingdom assets do not have a separate sleep.swf; use peaceful normal.swf + sleep breathe & Zzz (NOT sick/unhappy!)
       return { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false };
     }
 
-    // Miracle stages use tightly-framed big.swf as normal.swf for idle/pet/hungry/dirty
+    if (state.workStartedAt) {
+      return { url: `${dir}/happy.swf`, wideCenter: meta.miracle, nativeAction: meta.miracle };
+    }
+
+    if (focusRunning) {
+      const mode = FOCUS_MODES[focusAnimIndex % FOCUS_MODES.length];
+      if (mode.clipId === 'happy') {
+        return { url: `${dir}/happy.swf`, wideCenter: meta.miracle, nativeAction: meta.miracle };
+      }
+      return { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false };
+    }
+
+    if (!meta.miracle) {
+      if (state.hunger < 35) return { url: `${dir}/hungry.swf`, wideCenter: false, nativeAction: false };
+      if (state.clean < 35)  return { url: `${dir}/dirty.swf`,  wideCenter: false, nativeAction: false };
+      if (state.mood < 35)   return { url: `${dir}/unhappy.swf`, wideCenter: false, nativeAction: false };
+    }
     return { url: `${dir}/normal.swf`, wideCenter: false, nativeAction: false };
   }
 
-  function updateVisualBody(formId, visualState) {
-    const customUrl = customAssets[visualState] || customAssets[formId] || customAssets.idle;
-    if (customUrl) {
-      ruffleHostEl.classList.add('hidden');
-      petCol.classList.remove('swf-native-action');
-      petVectorEl.classList.remove('hidden');
-      if (petVectorEl.getAttribute('src') !== customUrl) petVectorEl.setAttribute('src', customUrl);
-      return;
-    }
-
+  function updateVisualBody(formId) {
     if (!ruffleReady) initRufflePlayer();
-
     if (ruffleReady && rufflePlayer) {
       petVectorEl.classList.add('hidden');
       ruffleHostEl.classList.remove('hidden');
-      const swf = resolveOfficialSwf(formId, visualState);
+      const swf = resolveOfficialSwf(formId);
       ruffleHostEl.classList.toggle('swf-wide-center', swf.wideCenter);
       petCol.classList.toggle('swf-native-action', swf.nativeAction);
 
@@ -387,374 +690,843 @@
           preloader: false,
           letterbox: 'off',
           scale: 'showAll',
-          quality: 'high'
+          quality: 'high',
+          warnOnUnsupportedContent: false,
+          showSwfDownload: false
         }).catch(() => {
-          // Graceful fallback to PNG if SWF fails to load
           ruffleHostEl.classList.add('hidden');
           petCol.classList.remove('swf-native-action');
           petVectorEl.classList.remove('hidden');
-          const fb = (FORMS[formId] || FORMS['normal-baby']).fallback;
-          petVectorEl.setAttribute('src', fb);
+          petVectorEl.setAttribute('src', (FORMS[formId] || FORMS['normal-baby']).fallback);
         });
       }
       return;
     }
 
-    // Browser file:// fallback
     ruffleHostEl.classList.add('hidden');
-    petCol.classList.remove('swf-native-action');
     petVectorEl.classList.remove('hidden');
-    const fb = (FORMS[formId] || FORMS['normal-baby']).fallback;
-    if (petVectorEl.getAttribute('src') !== fb) petVectorEl.setAttribute('src', fb);
+    petVectorEl.setAttribute('src', (FORMS[formId] || FORMS['normal-baby']).fallback);
   }
 
-  function applyCustomIcons() {
-    document.querySelectorAll('.custom-btn-icon').forEach((img) => {
-      const slot = img.dataset.iconSlot;
-      const svg = img.parentElement.querySelector('.btn-svg');
-      if (slot && customAssets[slot]) {
-        img.src = customAssets[slot];
-        img.classList.remove('hidden');
-        if (svg) svg.classList.add('hidden');
-      } else {
-        img.classList.add('hidden');
-        if (svg) svg.classList.remove('hidden');
-      }
-    });
-  }
-
+  // ===== Render Everything =====
   function renderAll() {
-    const g = computeGrowthProgress();
-    const formMeta = FORMS[g.formId] || FORMS['normal-baby'];
-    const visualState = isDragging ? 'drag' : (currentAction || computePassiveState());
+    const g = resolveDisplayForm();
+    const work = getWorkStats();
+    const checkedInToday = state.lastCheckinDate === todayDateKey();
+    const visualState = isDragging
+      ? 'drag'
+      : (currentAction ? currentAction.kind : (state.isSick ? 'sick' : (state.sleepStartedAt ? 'sleep' : (state.hunger < 35 ? 'hungry' : 'idle'))));
 
     appShell.classList.toggle('always-show-bar', state.alwaysShowBar);
+    appShell.classList.toggle('is-working', Boolean(work.working));
+    appShell.classList.toggle('is-sleeping', Boolean(state.sleepStartedAt));
+    appShell.classList.toggle('is-focusing', Boolean(focusRunning));
+    sleepZzzLayer.classList.toggle('hidden', !(state.sleepStartedAt && !currentAction && !isDragging));
     petCol.dataset.state = visualState;
     petCol.dataset.miracle = g.isMiracle ? 'true' : 'false';
+    updateVisualBody(g.formId);
 
-    // Render pure-vector Beauty Huabao SVG (or optional user custom override)
-    updateVisualBody(g.formId, visualState);
-
-    // Subtle floating mood badge for hungry/dirty/sleep when not in an active animation
-    if (!currentAction && !isDragging) {
-      if (state.hunger < 35) {
-        moodBadgeEl.textContent = '想吃莲蓬';
-        moodBadgeEl.classList.remove('hidden');
-      } else if (state.clean < 35) {
-        moodBadgeEl.textContent = '想洗香香';
-        moodBadgeEl.classList.remove('hidden');
-      } else if (visualState === 'sleep') {
-        moodBadgeEl.textContent = 'zZ';
-        moodBadgeEl.classList.remove('hidden');
-      } else {
-        moodBadgeEl.classList.add('hidden');
+    // Official Game Map Signboard / Lotus SWF in Top-Left of Huabao during Work
+    if (work.working && !currentAction && !isDragging && !state.isSick) {
+      const propKey = state.workLocation;
+      if (workPropLayer.dataset.propKey !== propKey) {
+        workPropLayer.dataset.propKey = propKey;
+        workPropLayer.innerHTML = '';
+        if (window.RufflePlayer) {
+          const ruffle = window.RufflePlayer.newest();
+          if (ruffle) {
+            const player = ruffle.createPlayer();
+            workPropLayer.appendChild(player);
+            player.load({
+              url: work.loc.swf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
+              autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high'
+            }).catch(() => {});
+          }
+        }
       }
+      workPropLayer.classList.remove('hidden');
     } else {
-      moodBadgeEl.classList.add('hidden');
+      workPropLayer.classList.add('hidden');
     }
 
-    // Caption badge
-    if (nameEl.getAttribute('contenteditable') !== 'true') {
-      nameEl.textContent = state.name;
+    // No floating pill above head (Focus & Work both use always-visible bottom status slot!)
+    focusFloatPill.classList.add('hidden');
+    if (work.working) {
+      syncMenuBarEarnings(`+${work.earnedExact.toFixed(2)}豆`);
+    } else {
+      syncMenuBarEarnings('');
     }
+
+    // Borderless caption
+    nameDisplayEl.textContent = state.name;
     const statusInfo = computeStatusInfo();
-    statusEl.textContent = statusInfo.text;
-    statusEl.dataset.attention = statusInfo.attention ? 'true' : 'false';
+    statusDisplayEl.textContent = statusInfo.text;
+    statusDisplayEl.dataset.attention = statusInfo.attention ? 'true' : 'false';
 
-    // Tab 1: Stats & Growth Progress
-    metaStageChip.textContent = formMeta.chip;
+    // Alert dots: Lotus (Health/Energy) vs Event (Check-in)
+    healthAlertDot.classList.toggle('hidden', !(state.isSick || state.health <= 0 || state.energy < 20));
+    eventAlertDot.classList.toggle('hidden', checkedInToday);
+
+    // Panel Header & Xiandou Balance
+    const titleMap = {
+      status: '花宝状态', growth: '成长阶段', feed: '喂食用品', clean: '清洁用品',
+      health: '精力与健康', event: '花宝事件', focus: '专注陪伴',
+      tarot: '塔罗牌占卜', letter: '花宝信箱', memo: '花宝备忘录', weather: '明日天气'
+    };
+    if (activePanel) panelTitleEl.textContent = titleMap[activePanel] || '花宝状态';
+    panelBeansNum.textContent = String(Math.floor(state.beans));
+    panelGrowthBtn.classList.toggle('hidden', activePanel !== 'status');
+    panelBackBtn.classList.toggle('hidden', !(activePanel === 'growth' || EVENT_SUBVIEWS.includes(activePanel)));
+    Object.keys(views).forEach((k) => views[k].classList.toggle('hidden', activePanel !== k));
+
+    // Status View (ALWAYS shows preserved real growth progress bar!)
+    if (document.activeElement !== nameInput) nameInput.value = state.name;
     barHunger.style.width = `${state.hunger}%`;
     barClean.style.width = `${state.clean}%`;
     barMood.style.width = `${state.mood}%`;
+    barEnergy.style.width = `${state.energy}%`;
     barHealth.style.width = `${state.health}%`;
     valHunger.textContent = String(Math.round(state.hunger));
     valClean.textContent = String(Math.round(state.clean));
     valMood.textContent = String(Math.round(state.mood));
+    valEnergy.textContent = String(Math.round(state.energy));
     valHealth.textContent = String(Math.round(state.health));
 
-    growthLabelEl.textContent = g.progressLabel;
-    growthDaysTextEl.textContent = g.daysText;
-    barGrowth.style.width = `${g.pct}%`;
+    // Health & Energy 2-Card View (Left: Snow Lotus, Right: Rest)
+    const isSleeping = Boolean(state.sleepStartedAt);
+    healthMedSlot.classList.toggle('is-sick', state.isSick);
+    sleepToggleBtn.classList.toggle('is-running', isSleeping);
+    sleepStatusTag.classList.toggle('hidden', !isSleeping);
+    sleepSlotName.textContent = isSleeping ? '醒来' : '休息';
+    sleepSlotSub.textContent = isSleeping ? '睡觉中' : '回复精力';
 
-    // Tab 2: Stage buttons & Miracle evolution toggle
+    growthStageLabel.textContent = state.autoGrow ? g.realStageLabel : `${g.displayLabel} (预览)`;
+    growthDaysText.textContent = g.realDaysText;
+    barGrowth.style.width = `${g.realPct}%`;
+
+    // Growth View
+    growthRealLabel.textContent = `成长进度 · ${g.realStageLabel}`;
+    growthRealText.textContent = g.realDaysText;
+    barGrowthReal.style.width = `${g.realPct}%`;
     autoGrowCheckbox.checked = state.autoGrow;
-    stageButtons.forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.form === g.formId);
-    });
-
+    stageButtons.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.form === g.formId));
     toggleMiracleBtn.classList.toggle('is-miracle', g.isMiracle);
     toggleMiracleBtn.textContent = g.isMiracle ? '切回普通' : '觉醒奇妙';
-    if (state.autoGrow) {
-      if (state.isMiracle) {
-        growthHintEl.textContent = '当前处于奇妙花宝按天成长中（7 / 14 / 21 天），随时可切回普通形态或手动预览。';
-      } else if (g.normalCanAwakenMiracle) {
-        growthHintEl.textContent = '普通完美阶段已满 21 天！可点击右上角「觉醒奇妙」开启奇妙花宝成长。';
-      } else {
-        const daysLeft = Math.max(1, Math.ceil(42 - (Date.now() - state.adoptedAt) / DAY_MS));
-        growthHintEl.textContent = `按真实天数成长（7/14/21天），距完美满21天可选觉醒奇妙还有约 ${daysLeft} 天；点任意阶段可立刻预览。`;
-      }
+    if (g.normalPerfectFull) {
+      growthHintEl.textContent = g.activeMiracleGrowth
+        ? '已正式觉醒奇妙花宝并按 7/14/21 天累计奇妙成长！'
+        : '普通完美进度条已满！点「觉醒奇妙」即可开启奇妙成长。';
+    } else if (state.autoGrow) {
+      const left = Math.max(1, Math.ceil(42 - (Date.now() - state.adoptedAt) / DAY_MS));
+      growthHintEl.textContent = `按天成长中（距普通完美满21天约 ${left} 天）；未满前切奇妙会自动取消按天成长并保留进度。`;
     } else {
-      growthHintEl.textContent = '当前为手动形态模式（可自由体验全部 6 个官方阶段）；勾选右上角「按天成长」恢复计时。';
+      growthHintEl.textContent = '当前为预览模式（成长进度已保留，未累计奇妙成长）；勾选「按天成长」恢复真实形态。';
     }
 
-    // Controls active states
-    muteBtn.textContent = state.muted ? '🔕' : '🔔';
+    muteBtn.classList.toggle('is-muted', state.muted);
+    muteSlash.classList.toggle('hidden', !state.muted);
     scaleButtons.forEach((btn) => btn.classList.toggle('is-active', Number(btn.dataset.scale) === state.scale));
+    idleAnimToggle.checked = state.idleAnimEnabled;
+    idleAnimInterval.value = String(state.idleAnimIntervalSec);
+    idleAnimInterval.disabled = !state.idleAnimEnabled;
+
+    // Update Inventory Counts on Item Cards
+    document.querySelectorAll('[data-qty-for]').forEach((el) => {
+      const id = el.dataset.qtyFor;
+      const qty = state.inventory[id] || 0;
+      el.textContent = `×${qty}`;
+      el.classList.toggle('zero', qty === 0);
+    });
+
+    // Event 3×2 Tile View
+    const openNow = isWithinWorkHours();
+    tileCheckinDot.classList.toggle('hidden', checkedInToday);
+    tileCheckinLabel.textContent = checkedInToday ? '已签到 ✓' : '每日签到';
+    tileCheckin.classList.toggle('is-active-tile', checkedInToday);
+
+    tileWork.classList.toggle('is-active-tile', work.working);
+    tileWorkBadge.classList.toggle('hidden', !work.working);
+    tileWorkBadge.textContent = work.working ? `+${work.earnedExact.toFixed(1)}` : '';
+    tileWorkLabel.textContent = work.working ? '结束领薪' : '花宝打工';
+
+    tileFocus.classList.toggle('is-active-tile', focusRunning);
+    tileFocusBadge.classList.toggle('hidden', !focusRunning);
+    tileFocusBadge.textContent = formatMMSS(focusRemainingSec);
+    if (tileFocusLabel) tileFocusLabel.textContent = focusRunning ? '取消专注' : '专注陪伴';
+
+    const unreadMails = state.letters.filter((m) => !m.read).length;
+    tileLetterBadge.classList.toggle('hidden', unreadMails === 0);
+    tileLetterBadge.textContent = String(unreadMails);
+
+    if (work.working) {
+      eventSummaryHint.textContent = `打工中：${work.loc.place}（待领 +${work.earnedExact.toFixed(2)} 豆）`;
+    } else if (focusRunning) {
+      eventSummaryHint.textContent = `专注陪伴中：剩余 ${formatMMSS(focusRemainingSec)}`;
+    } else {
+      eventSummaryHint.textContent = openNow ? '每日 10:30–18:30 可打工（300豆/h）' : '打工开放时间：每日 10:30–18:30';
+    }
+
+    // Event Sub-view: Focus
+    focusPanelClock.textContent = formatMMSS(focusRemainingSec);
+    focusToggleBtn.textContent = focusRunning ? '暂停专注' : (focusRemainingSec < FOCUS_DURATION_SEC ? '继续专注' : '开始专注');
+    focusToggleBtn.classList.toggle('is-running', focusRunning);
+
+    // Event Sub-view: Tarot (1 draw per day; hide button after drawing today!)
+    const drewToday = Boolean(state.lastTarot && state.lastTarot.date === todayDateKey());
+    if (drewToday) {
+      tarotCardName.textContent = state.lastTarot.name;
+      tarotOrientTag.textContent = state.lastTarot.upright ? '正位' : '逆位';
+      tarotFlowerLine.textContent = `✿ ${state.lastTarot.flower}`;
+      tarotMeaning.textContent = state.lastTarot.meaning;
+      tarotDrawBtn.classList.add('hidden');
+    } else {
+      tarotCardName.textContent = '拉贝尔花语塔罗';
+      tarotOrientTag.textContent = '每日一签';
+      tarotFlowerLine.textContent = '点击下方抽取今日花语指引 ✨';
+      tarotMeaning.textContent = '默念你此刻的心愿，让美丽国小花宝为你翻开一张花语塔罗牌吧~';
+      tarotDrawBtn.classList.remove('hidden');
+    }
+
     actionButtons.forEach((btn) => {
       const a = btn.dataset.action;
-      btn.classList.toggle('is-active', (a === 'panel' && panelOpen) || a === currentAction);
+      const isStatusSub = a === 'status' && (activePanel === 'status' || activePanel === 'growth');
+      const isEventSub = a === 'event' && (activePanel === 'event' || EVENT_SUBVIEWS.includes(activePanel));
+      btn.classList.toggle('is-active', isStatusSub || isEventSub || activePanel === a);
     });
   }
 
-  // ===== Particles & Toasts =====
+  // ===== Toasts & Particles =====
   function showToast(text) {
     const pill = document.createElement('div');
     pill.className = 'toast-pill';
     pill.textContent = text;
     toastLayer.appendChild(pill);
-    setTimeout(() => pill.remove(), 1500);
+    setTimeout(() => pill.remove(), 1650);
   }
 
-  function spawnSymbolParticle(symbol, x, y, dx, dy, color, size = 13, dur = 1.15) {
-    const el = document.createElement('span');
-    el.className = 'fx-particle';
-    el.textContent = symbol;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.fontSize = `${size}px`;
-    el.style.color = color;
-    el.style.setProperty('--dx', `${dx}px`);
-    el.style.setProperty('--dy', `${dy}px`);
-    el.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 60)}deg`);
-    el.style.setProperty('--dur', `${dur}s`);
-    fxLayer.appendChild(el);
-    setTimeout(() => el.remove(), dur * 1000 + 80);
-  }
-
-  function spawnBubble(x, y) {
-    const el = document.createElement('span');
-    el.className = 'fx-bubble';
-    const sz = 8 + Math.random() * 11;
-    el.style.width = `${sz}px`;
-    el.style.height = `${sz}px`;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 34)}px`);
-    el.style.setProperty('--dy', `${-44 - Math.round(Math.random() * 34)}px`);
-    el.style.setProperty('--dur', `${1.05 + Math.random() * 0.45}s`);
-    fxLayer.appendChild(el);
-    setTimeout(() => el.remove(), 1550);
-  }
-
-  function spawnWaterDrop(x, y) {
-    const el = document.createElement('span');
-    el.className = 'fx-drop';
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    fxLayer.appendChild(el);
-    setTimeout(() => el.remove(), 720);
-  }
-
-  function startActionFx(action) {
-    stopActionFx();
-    const emitBurst = () => {
-      if (action === 'feed') {
-        const syms = ['♥', '✦', '✿'];
-        const cols = ['#ff73a5', '#ffc857', '#ff99bd'];
-        for (let i = 0; i < 2; i++) {
-          const i0 = Math.floor(Math.random() * syms.length);
-          spawnSymbolParticle(syms[i0], 62 + Math.random() * 44, 56 + Math.random() * 20, (Math.random() - 0.5) * 38, -38 - Math.random() * 24, cols[i0], 13);
-        }
-      } else if (action === 'clean') {
-        for (let i = 0; i < 3; i++) spawnWaterDrop(86 + Math.random() * 26, 26 + Math.random() * 12);
-        for (let i = 0; i < 2; i++) spawnBubble(44 + Math.random() * 76, 62 + Math.random() * 44);
-      } else if (action === 'play') {
-        const syms = ['✿', '♪', '✦', '❀'];
-        const cols = ['#ff7aa8', '#ffd166', '#ff9ec9', '#c78cff'];
-        for (let i = 0; i < 3; i++) {
-          const i0 = Math.floor(Math.random() * syms.length);
-          spawnSymbolParticle(syms[i0], 38 + Math.random() * 88, 46 + Math.random() * 54, (Math.random() - 0.5) * 54, -36 - Math.random() * 34, cols[i0], 13, 1.25);
-        }
-      } else if (action === 'pet') {
-        for (let i = 0; i < 2; i++) {
-          spawnSymbolParticle(i === 0 ? '♥' : '✿', 54 + Math.random() * 52, 44 + Math.random() * 20, (Math.random() - 0.5) * 34, -36 - Math.random() * 22, '#ff6e9f', 13);
-        }
-      }
-    };
-    emitBurst();
-    fxInterval = setInterval(emitBurst, 340);
-  }
-
-  function stopActionFx() {
-    if (fxInterval) {
-      clearInterval(fxInterval);
-      fxInterval = null;
+  function spawnHearts() {
+    for (let i = 0; i < 4; i++) {
+      const el = document.createElement('span');
+      el.className = 'fx-particle';
+      el.textContent = i % 2 === 0 ? '♥' : '✿';
+      el.style.left = `${44 + Math.random() * 58}px`;
+      el.style.top = `${36 + Math.random() * 24}px`;
+      el.style.fontSize = `${12 + Math.random() * 4}px`;
+      el.style.color = i % 2 === 0 ? '#ff699e' : '#ff9cc4';
+      el.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 38)}px`);
+      el.style.setProperty('--dy', `${-34 - Math.round(Math.random() * 24)}px`);
+      el.style.setProperty('--dur', `${1.0 + Math.random() * 0.35}s`);
+      fxLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1400);
     }
   }
 
-  // ===== Care Actions =====
-  function triggerAction(action) {
-    if (action === 'panel') {
-      togglePanel();
-      return;
+  // ===== Buy & Consume Official Items =====
+  function buyItem(item, silent = false) {
+    if (state.beans < item.price) {
+      showToast(`仙豆不足（需 ${item.price} 仙豆），去事件签到或打工吧~`);
+      return false;
     }
-
-    lastInteractionAt = Date.now();
-    if (actionTimer) {
-      clearTimeout(actionTimer);
-      actionTimer = null;
+    state.beans -= item.price;
+    state.inventory[item.id] = (state.inventory[item.id] || 0) + 1;
+    if (!silent) {
+      playChime([[783.99, 0, 0.1], [1046.5, 0.08, 0.14]], 0.055);
+      showToast(`已购入 ${item.name}（-${item.price}仙豆）`);
+      renderAll();
+      saveState();
     }
+    return true;
+  }
 
-    currentAction = action;
-    playActionSound(action);
-
-    let duration = 2600;
-    if (action === 'feed') {
-      duration = 4800;
-      const before = state.hunger;
-      state.hunger = clamp(state.hunger + 25, 0, 100);
-      state.mood = clamp(state.mood + 5, 0, 100);
-      state.health = clamp(state.health + 4, 0, 100);
-      const gained = Math.round(state.hunger - before);
-      showToast(gained > 0 ? `莲蓬 饱食 +${gained}` : '已经吃得饱饱啦~');
-    } else if (action === 'clean') {
-      duration = 5200;
-      const before = state.clean;
-      state.clean = clamp(state.clean + 30, 0, 100);
-      state.mood = clamp(state.mood + 6, 0, 100);
-      state.health = clamp(state.health + 5, 0, 100);
-      const gained = Math.round(state.clean - before);
-      showToast(gained > 0 ? `清洁 +${gained} · 香喷喷` : '翅膀已经亮晶晶啦~');
-    } else if (action === 'play') {
-      duration = 5200;
-      const before = state.mood;
-      state.mood = clamp(state.mood + 25, 0, 100);
-      state.hunger = clamp(state.hunger - 3, 0, 100);
-      state.health = clamp(state.health + 3, 0, 100);
-      const gained = Math.round(state.mood - before);
-      showToast(gained > 0 ? `心情 +${gained} · 好开心!` : '美丽湖东最开心啦!');
-    } else if (action === 'pet') {
-      duration = 2400;
-      const before = state.mood;
-      state.mood = clamp(state.mood + 14, 0, 100);
-      const gained = Math.round(state.mood - before);
-      showToast(gained > 0 ? `心情 +${gained} · 贴贴~` : '最喜欢主人啦~');
+  function ensureAndConsume(item) {
+    const qty = state.inventory[item.id] || 0;
+    if (qty <= 0) {
+      showToast(`没有${item.name}，请先点左上角「+」购买~`);
+      return { ok: false };
     }
+    state.inventory[item.id] = qty - 1;
+    return { ok: true };
+  }
 
-    startActionFx(action);
+  function runOneShotAction(kind, clipId, label, durationMs, wide = true) {
+    if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+    currentAction = { kind, clipId, label, wide };
     renderAll();
-    saveState();
-
     actionTimer = setTimeout(() => {
       currentAction = null;
-      stopActionFx();
       renderAll();
-    }, duration);
+    }, durationMs);
   }
 
-  // ===== Side Panel Toggle & Tabs =====
-  function setPanelOpen(open, tabName) {
-    panelOpen = Boolean(open);
-    if (tabName) switchTab(tabName);
-    if (panelOpen) revealTools();
+  function useFeedItem(item) {
+    const res = ensureAndConsume(item);
+    if (!res.ok) return;
+    const before = state.hunger;
+    state.hunger = clamp(state.hunger + item.hunger, 0, 100);
+    state.mood = clamp(state.mood + item.mood, 0, 100);
+    state.energy = clamp(state.energy + 4, 0, 100);
+    if (!state.isSick) state.health = clamp(state.health + item.health, 0, 100);
+    updateSicknessTracker();
+    playChime([[523.25, 0, 0.12], [659.25, 0.09, 0.14], [783.99, 0.18, 0.2]]);
+    const gained = Math.round(state.hunger - before);
+    showToast(`喂食${item.name} · 饱食 +${gained}`);
+    runOneShotAction('feed', item.id, item.name, 4800, true);
+    saveState();
+  }
+
+  function useCleanItem(item) {
+    const res = ensureAndConsume(item);
+    if (!res.ok) return;
+    const before = state.clean;
+    state.clean = clamp(state.clean + item.clean, 0, 100);
+    state.mood = clamp(state.mood + item.mood, 0, 100);
+    if (!state.isSick) state.health = clamp(state.health + item.health, 0, 100);
+    updateSicknessTracker();
+    playChime([[587.33, 0, 0.1], [739.99, 0.08, 0.11], [880, 0.16, 0.13], [1174.66, 0.24, 0.2]], 0.06);
+    const gained = Math.round(state.clean - before);
+    showToast(`使用${item.name} · 清洁 +${gained}`);
+    runOneShotAction('clean', item.id, item.name, 5200, true);
+    saveState();
+  }
+
+  function useMedicineItem(item) {
+    if (!state.isSick) {
+      showToast('未生病不需要使用');
+      return;
+    }
+    const res = ensureAndConsume(item);
+    if (!res.ok) return;
+    state.isSick = false;
+    state.healthZeroSince = null;
+    state.health = clamp(state.health + item.health, 0, 100);
+    state.hunger = clamp(state.hunger + item.bonus, 0, 100);
+    state.clean = clamp(state.clean + item.bonus, 0, 100);
+    state.mood = clamp(state.mood + item.bonus, 0, 100);
+    state.energy = clamp(state.energy + item.bonus, 0, 100);
+    playChime([[523.25, 0, 0.12], [659.25, 0.1, 0.12], [783.99, 0.2, 0.14], [1046.5, 0.3, 0.26]], 0.075);
+    showToast(`${item.name}生效，花宝痊愈啦!`);
+    runOneShotAction('med', item.id, item.name, 4600, true);
+    saveState();
+  }
+
+  // ===== Zone Petting =====
+  let zoneFxTimer = null;
+  function showZonePetIcon(iconUrl, xPx, yPx) {
+    clearTimeout(zoneFxTimer);
+    petZoneFxEl.innerHTML = '';
+    petZoneFxEl.style.left = `${clamp(xPx, 24, 120)}px`;
+    petZoneFxEl.style.top = `${clamp(yPx, 20, 104)}px`;
+    petZoneFxEl.classList.remove('hidden');
+    void petZoneFxEl.offsetWidth;
+    if (window.RufflePlayer) {
+      const ruffle = window.RufflePlayer.newest();
+      if (ruffle) {
+        const player = ruffle.createPlayer();
+        petZoneFxEl.appendChild(player);
+        player.load({
+          url: iconUrl, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
+          autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high', warnOnUnsupportedContent: false
+        }).catch(() => {});
+      }
+    }
+    zoneFxTimer = setTimeout(() => { petZoneFxEl.classList.add('hidden'); petZoneFxEl.innerHTML = ''; }, 1850);
+  }
+
+  function petHuabaoAt(clientX, clientY) {
+    const rect = stageEl.getBoundingClientRect();
+    const relX = (clientX - rect.left) / (rect.width || 1);
+    const relY = (clientY - rect.top) / (rect.height || 1);
+    const zoneKey = relY < 0.46 ? 'head' : (relY < 0.72 ? 'cheek' : 'tickle');
+    const zone = PET_ZONES[zoneKey];
+
+    state.mood = clamp(state.mood + zone.mood, 0, 100);
+    if (!state.isSick && state.hunger > 50 && state.clean > 50) state.health = clamp(state.health + 2, 0, 100);
+    updateSicknessTracker();
+    playChime([[698.46, 0, 0.12], [880, 0.1, 0.2]], 0.06);
+    spawnHearts();
+    showZonePetIcon(zone.icon, relX * 144, relY * 124);
+    showToast(zone.toast);
+
+    if (!focusRunning && !state.workStartedAt && !state.isSick) {
+      runOneShotAction('pet', zone.clipId, zone.label, 4200, true);
+    } else {
+      renderAll();
+    }
+    saveState();
+  }
+
+  // ===== Health 2-Card Hover & Click Bindings (Fixed footer line -> zero height twitching!) =====
+  const DEFAULT_HEALTH_HINT = '雪莲：治病 · 休息：回复精力';
+  healthMedSlot.addEventListener('mouseenter', () => { healthHoverHint.textContent = '药用雪莲：治病（25仙豆，生病时使用）'; });
+  healthMedSlot.addEventListener('mouseleave', () => { healthHoverHint.textContent = DEFAULT_HEALTH_HINT; });
+  healthMedSlot.addEventListener('click', () => useMedicineItem(MED_ITEMS[0]));
+  medBuyPlus.addEventListener('click', (e) => {
+    e.stopPropagation();
+    buyItem(MED_ITEMS[0]);
+  });
+
+  sleepToggleBtn.addEventListener('mouseenter', () => { healthHoverHint.textContent = '休息：睡觉回复精力与健康'; });
+  sleepToggleBtn.addEventListener('mouseleave', () => { healthHoverHint.textContent = DEFAULT_HEALTH_HINT; });
+
+  // ===== Event 3×2 Tiles & Sub-view Bindings =====
+  tileCheckin.addEventListener('click', () => {
+    const today = todayDateKey();
+    if (state.lastCheckinDate === today) {
+      showToast('今日已经签到过啦，明天再来~');
+      return;
+    }
+    state.lastCheckinDate = today;
+    state.beans += 1000;
+    playChime([[523.25, 0, 0.1], [659.25, 0.09, 0.1], [783.99, 0.18, 0.12], [1046.5, 0.28, 0.26]], 0.08);
+    showToast('每日签到成功！获得 1000 仙豆');
+    renderAll();
+    saveState();
+  });
+
+  function settleWorkEarnings(silent = false) {
+    if (!state.workStartedAt) return 0;
+    const w = getWorkStats();
+    state.workStartedAt = null;
+    state.workBankedBeans = (state.workBankedBeans || 0) + w.earnedExact;
+    const whole = Math.floor(state.workBankedBeans);
+    if (whole > 0) {
+      state.beans += whole;
+      state.workBankedBeans = Math.round((state.workBankedBeans - whole) * 10000) / 10000;
+    }
+    if (!silent) {
+      playChime([[659.25, 0, 0.1], [880, 0.1, 0.22]], 0.07);
+      const bankedNote = state.workBankedBeans > 0.005 ? `（余 ${state.workBankedBeans.toFixed(2)} 豆已暂存）` : '';
+      showToast(`${w.loc.place}打工结束：+${w.earnedExact.toFixed(2)} 豆${bankedNote}`);
+    }
+    return w.earnedExact;
+  }
+
+  sleepToggleBtn.addEventListener('click', () => {
+    if (state.sleepStartedAt) {
+      state.sleepStartedAt = null;
+      rescheduleIdleAction();
+      playChime([[659.25, 0, 0.1], [880, 0.1, 0.16]], 0.06);
+      showToast('花宝伸个懒腰醒来啦~');
+    } else {
+      if (state.workStartedAt) settleWorkEarnings(true);
+      if (focusRunning) {
+        focusRunning = false;
+        clearInterval(focusInterval);
+        focusInterval = null;
+      }
+      stopIdleAnimTimer();
+      if (currentAction && currentAction.kind === 'idle-anim') {
+        if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+        currentAction = null;
+      }
+      state.sleepStartedAt = Date.now();
+      playChime([[523.25, 0, 0.14], [440, 0.14, 0.22]], 0.055);
+      showToast('花宝盖好花瓣被子睡着啦 Zzz');
+    }
+    renderAll();
+    saveState();
+  });
+
+  tileWork.addEventListener('click', () => {
+    if (state.workStartedAt) {
+      settleWorkEarnings(false);
+    } else {
+      if (!isWithinWorkHours()) {
+        showToast('仅限 10:30–18:30 之间打工，现在先休息一下吧~');
+        return;
+      }
+      if (state.energy < 10) {
+        showToast('花宝精力不足，先点雪莲图标休息回复吧~');
+        return;
+      }
+      if (state.sleepStartedAt) state.sleepStartedAt = null;
+      if (focusRunning) {
+        focusRunning = false;
+        clearInterval(focusInterval);
+        focusInterval = null;
+      }
+      state.workLocation = pickRandomWorkLocation(state.workLocation);
+      state.workStartedAt = Date.now();
+      const loc = WORK_LOCATIONS[state.workLocation] || WORK_LOCATIONS.news;
+      playChime([[587.33, 0, 0.1], [783.99, 0.1, 0.18]], 0.065);
+      showToast(`打工中：${loc.place}`);
+    }
+    renderAll();
+    saveState();
+  });
+
+  tileFocus.addEventListener('click', toggleFocusTimer);
+  tileTarot.addEventListener('click', () => { activePanel = 'tarot'; clearActiveIconPlayers(); renderAll(); });
+  tileLetter.addEventListener('click', () => {
+    activePanel = 'letter';
+    openLetterIdx = null;
+    clearActiveIconPlayers();
+    ensureDailyLetters();
+    renderMailbox();
+    renderAll();
+  });
+  tileMemo.addEventListener('click', () => { activePanel = 'memo'; clearActiveIconPlayers(); renderMemos(); renderAll(); });
+  tileWeather.addEventListener('click', () => {
+    activePanel = 'weather';
+    clearActiveIconPlayers();
+    renderAll();
+    if (!lastWeatherData) requestTomorrowWeather();
+  });
+
+  // Tarot Draw (Strictly 1 draw per day, button hides after drawing!)
+  tarotDrawBtn.addEventListener('click', () => {
+    const today = todayDateKey();
+    if (state.lastTarot && state.lastTarot.date === today) return;
+    const card = TAROT_DECK[Math.floor(Math.random() * TAROT_DECK.length)];
+    const upright = Math.random() >= 0.35;
+    state.lastTarot = {
+      name: card.name,
+      flower: card.flower,
+      upright,
+      meaning: upright ? card.up : card.rev,
+      date: today
+    };
+    playChime([[659.25, 0, 0.1], [783.99, 0.09, 0.12], [1046.5, 0.18, 0.24]], 0.07);
+    showToast(`抽到「${card.name}·${upright ? '正位' : '逆位'}」✨`);
+    renderAll();
+    saveState();
+  });
+
+  // ===== Huabao Automatic Daily Mailbox (1-3 Random Letters/Day, No Manual Receive Button!) =====
+  function ensureDailyLetters() {
+    const today = todayDateKey();
+    if (state.lastLetterGenDate === today && state.letters.length > 0) return;
+    state.lastLetterGenDate = today;
+    const count = 1 + Math.floor(Math.random() * 3); // 1 ~ 3 封
+    const pool = [
+      { title: '温馨提示：记得多喝温水呀', body: `忙起来也别忘了站起来伸个懒腰、喝口温水哦！眼睛看屏幕久了可以眨眨眼看看窗外，我一直在这里陪着你~` },
+      { title: '天气小叮嘱 · 照顾好自己', body: `早晚温差变化大的时候容易着凉，明天出门前记得点「明日天气」看看气温，带好小伞或外套呀！` },
+      { title: '在美丽湖东看到超美荷花！', body: `今天风吹过湖面的时候，我收集了亮晶晶的晨露。不管你今天顺不顺利，我都觉得你超级棒！` },
+      { title: '关于今天的小小见闻', body: `刚才偷偷路过叶子报馆和甜品屋，闻到好香的咖啡松饼味~ 赚到的仙豆我都乖乖帮你存着啦！` },
+      { title: '给努力发光的你 ✿', body: `拉贝尔大陆的每一朵花都有自己的花期，不用着急呀！累了就点雪莲图标让我陪你一起休息一会儿吧。` },
+      { title: '今晚也要早点睡哦~', body: `熬夜会让精力掉得很快哒！把手头的小事写进备忘录，晚上早点钻进被窝做个甜甜的花仙梦吧。` }
+    ];
+    // Shuffle and pick `count` distinct letters
+    const shuffled = pool.slice().sort(() => Math.random() - 0.5).slice(0, count);
+    shuffled.forEach((item) => {
+      state.letters.unshift({ title: item.title, body: item.body, date: today, read: false });
+    });
+    if (state.letters.length > 24) state.letters.length = 24;
+  }
+
+  function renderMailbox() {
+    if (openLetterIdx !== null && state.letters[openLetterIdx]) {
+      const cur = state.letters[openLetterIdx];
+      mailboxList.classList.add('hidden');
+      letterDetail.classList.remove('hidden');
+      letterTitle.textContent = cur.title;
+      letterDate.textContent = cur.date;
+      letterBody.textContent = cur.body;
+      letterSign.textContent = `—— ${state.name} ✿`;
+      return;
+    }
+    letterDetail.classList.add('hidden');
+    mailboxList.classList.remove('hidden');
+    mailboxList.innerHTML = '';
+    if (state.letters.length === 0) {
+      mailboxList.innerHTML = '<div class="memo-empty">信箱暂时空空的~</div>';
+      return;
+    }
+    state.letters.forEach((mail, idx) => {
+      const btn = document.createElement('button');
+      btn.className = `mail-row${mail.read ? ' is-read' : ''}`;
+      btn.type = 'button';
+      btn.innerHTML = `
+        <span class="mail-row-left">
+          ${mail.read ? '' : '<span class="mail-unread-dot"></span>'}
+          <span class="mail-row-title"></span>
+        </span>
+        <span class="mail-row-date">${mail.date.slice(5)}</span>
+      `;
+      btn.querySelector('.mail-row-title').textContent = mail.title;
+      btn.addEventListener('click', () => {
+        state.letters[idx].read = true;
+        openLetterIdx = idx;
+        renderMailbox();
+        renderAll();
+        saveState();
+      });
+      mailboxList.appendChild(btn);
+    });
+  }
+
+  letterBackListBtn.addEventListener('click', () => {
+    openLetterIdx = null;
+    renderMailbox();
+  });
+
+  // ===== Tomorrow Weather Query (via Native macOS URLSession) =====
+  function requestTomorrowWeather() {
+    const city = weatherCityInput.value.trim();
+    state.weatherCity = city;
+    weatherCityTitle.textContent = city ? `${city} · 明日天气` : '正在查询明日天气...';
+    weatherMainLine.textContent = '花宝正在飞去观星台查看天气~';
+    weatherTipLine.textContent = '请稍等片刻...';
+    saveState();
+    const sent = postHostMessage({ type: 'fetchWeather', city });
+    if (!sent) {
+      weatherMainLine.textContent = '请在桌面端小花宝中使用天气查询~';
+    }
+  }
+
+  weatherQueryBtn.addEventListener('click', requestTomorrowWeather);
+  weatherCityInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); requestTomorrowWeather(); } });
+
+  window.__huabaoWeatherResult = function (res) {
+    if (!res || !res.ok) {
+      weatherCityTitle.textContent = '明日天气';
+      weatherMainLine.textContent = '查询失败，请检查网络或换个城市名试试~';
+      weatherTipLine.textContent = (res && res.error) || '稍后再试';
+      return;
+    }
+    lastWeatherData = res;
+    weatherCityTitle.textContent = `${res.city} · 明日天气`;
+    if (res.date && res.date.length >= 10) {
+      const parts = res.date.split('-');
+      weatherDateTag.textContent = `${Number(parts[1])}月${Number(parts[2])}日`;
+    } else {
+      weatherDateTag.textContent = '明天';
+    }
+    weatherMainLine.textContent = `${res.desc} · ${res.minC}°C ~ ${res.maxC}°C`;
+    const rain = Number(res.rainChance || 0);
+    const minT = Number(res.minC);
+    let tip = '天气很舒服，适合好心情出门呀 ✿';
+    if (rain >= 40 || String(res.desc).includes('雨')) tip = `降雨概率约 ${rain}%，明天出门记得带上小伞哦~`;
+    else if (!Number.isNaN(minT) && minT <= 8) tip = '明天有点冷飕飕的，记得多穿一件暖暖的外套呀~';
+    else if (!Number.isNaN(minT) && minT >= 26) tip = '明天比较热，注意防晒多喝清凉花露水~';
+    weatherTipLine.textContent = tip;
+  };
+
+  // Memo Checklist
+  function renderMemos() {
+    memoList.innerHTML = '';
+    if (!state.memos || state.memos.length === 0) {
+      memoList.innerHTML = '<div class="memo-empty">还没有备忘事项，在上方输入添加吧~</div>';
+      return;
+    }
+    state.memos.forEach((m, i) => {
+      const row = document.createElement('div');
+      row.className = `memo-item${m.done ? ' is-done' : ''}`;
+      row.innerHTML = `
+        <label class="memo-left">
+          <input type="checkbox" ${m.done ? 'checked' : ''} />
+          <span></span>
+        </label>
+        <button class="memo-del" title="删除">×</button>
+      `;
+      row.querySelector('span').textContent = m.text;
+      row.querySelector('input').addEventListener('change', (e) => {
+        state.memos[i].done = e.target.checked;
+        renderMemos();
+        saveState();
+      });
+      row.querySelector('.memo-del').addEventListener('click', () => {
+        state.memos.splice(i, 1);
+        renderMemos();
+        saveState();
+      });
+      memoList.appendChild(row);
+    });
+  }
+
+  function addMemoFromInput() {
+    const text = memoInput.value.trim().slice(0, 40);
+    if (!text) return;
+    state.memos.unshift({ text, done: false });
+    if (state.memos.length > 40) state.memos.length = 40;
+    memoInput.value = '';
+    renderMemos();
+    saveState();
+  }
+  memoAddBtn.addEventListener('click', addMemoFromInput);
+  memoInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMemoFromInput(); } });
+
+  function toggleFocusTimer() {
+    if (focusRunning) {
+      focusRunning = false;
+      clearInterval(focusInterval);
+      focusInterval = null;
+      focusRemainingSec = FOCUS_DURATION_SEC;
+      rescheduleIdleAction();
+      showToast('已取消专注陪伴');
+      renderAll();
+      return;
+    }
+    if (state.sleepStartedAt) state.sleepStartedAt = null;
+    if (state.workStartedAt) {
+      // Auto-settle active work shift when switching to focus (zero seconds lost!)
+      settleWorkEarnings(true);
+    }
+    // Cancel any pending or active spontaneous idle animation during Focus
+    stopIdleAnimTimer();
+    if (currentAction && currentAction.kind === 'idle-anim') {
+      if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+      currentAction = null;
+    }
+    focusRemainingSec = FOCUS_DURATION_SEC;
+    focusRunning = true;
+    focusAnimIndex = Math.floor(Math.random() * FOCUS_MODES.length);
+    playChime([[659.25, 0, 0.12], [880, 0.1, 0.2]], 0.065);
+    showToast('开始 40 分钟专注陪伴~');
+    renderAll();
+
+    focusInterval = setInterval(() => {
+      focusRemainingSec -= 1;
+      if (focusRemainingSec > 0 && focusRemainingSec % 300 === 0) {
+        focusAnimIndex = (focusAnimIndex + 1 + Math.floor(Math.random() * Math.max(1, FOCUS_MODES.length - 1))) % FOCUS_MODES.length;
+      }
+      if (focusRemainingSec <= 0) {
+        focusRemainingSec = 0;
+        focusRunning = false;
+        clearInterval(focusInterval);
+        focusInterval = null;
+        rescheduleIdleAction();
+        state.mood = clamp(state.mood + 20, 0, 100);
+        if (!state.isSick) state.health = clamp(state.health + 10, 0, 100);
+        playChime([[523.25, 0, 0.12], [659.25, 0.1, 0.12], [783.99, 0.2, 0.14], [1046.5, 0.32, 0.3]], 0.08);
+        showToast('完成 40 分钟专注！心情 +20 ✿');
+        saveState();
+      }
+      renderAll();
+    }, 1000);
+  }
+
+  focusToggleBtn.addEventListener('click', toggleFocusTimer);
+  focusResetBtn.addEventListener('click', () => {
+    focusRunning = false;
+    clearInterval(focusInterval);
+    focusInterval = null;
+    focusRemainingSec = FOCUS_DURATION_SEC;
+    rescheduleIdleAction();
+    renderAll();
+  });
+
+  // ===== Official SWF Icon Mounting (Static Quick-Bar + Xiandou + Dynamic Panel Grids) =====
+  function mountStaticSwfIcons() {
+    if (!window.RufflePlayer) return;
+    const ruffle = window.RufflePlayer.newest();
+    if (!ruffle) return;
+    document.querySelectorAll('[data-static-swf]').forEach((box) => {
+      if (box.dataset.mounted === 'true') return;
+      box.dataset.mounted = 'true';
+      box.innerHTML = '';
+      const player = ruffle.createPlayer();
+      box.appendChild(player);
+      player.load({
+        url: box.dataset.staticSwf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
+        autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high'
+      }).catch(() => {});
+    });
+  }
+
+  function clearActiveIconPlayers() {
+    activeIconPlayers.forEach((p) => { try { p.remove(); } catch (_) {} });
+    activeIconPlayers = [];
+  }
+
+  function mountPanelSwfIcons(panelName) {
+    clearActiveIconPlayers();
+    if (!panelName || !views[panelName] || !window.RufflePlayer) return;
+    const ruffle = window.RufflePlayer.newest();
+    if (!ruffle) return;
+    views[panelName].querySelectorAll('.swf-icon-box[data-icon-swf]').forEach((box) => {
+      box.innerHTML = '';
+      const player = ruffle.createPlayer();
+      box.appendChild(player);
+      activeIconPlayers.push(player);
+      player.load({
+        url: box.dataset.iconSwf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
+        autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high'
+      }).catch(() => {});
+    });
+  }
+
+  // Build Shop + Inventory Grids
+  function buildItemGrid(items, container, hintEl, onUse) {
+    items.forEach((item) => {
+      const slot = document.createElement('div');
+      slot.className = 'item-slot';
+      slot.setAttribute('role', 'button');
+      slot.innerHTML = `
+        <button class="item-buy-plus" title="花费 ${item.price} 仙豆购买 1 个">+</button>
+        <span class="item-qty" data-qty-for="${item.id}">×0</span>
+        <div class="swf-icon-box" data-icon-swf="${item.icon}"></div>
+        <span class="item-name">${item.name}</span>
+        <span class="item-price">${item.price}豆</span>
+      `;
+      slot.addEventListener('mouseenter', () => { hintEl.textContent = item.desc; });
+      slot.addEventListener('click', () => onUse(item));
+      slot.querySelector('.item-buy-plus').addEventListener('click', (e) => {
+        e.stopPropagation();
+        buyItem(item);
+      });
+      container.appendChild(slot);
+    });
+  }
+
+  buildItemGrid(FEED_ITEMS, feedGrid, feedHint, useFeedItem);
+  buildItemGrid(CLEAN_ITEMS, cleanGrid, cleanHint, useCleanItem);
+
+  // ===== Panel & Strict Growth Bindings =====
+  function openPanel(panelName) {
+    if (activePanel === panelName) {
+      activePanel = null;
+      clearActiveIconPlayers();
+    } else {
+      activePanel = panelName;
+      revealTools();
+    }
     syncWindowLayout();
     renderAll();
-  }
-
-  function togglePanel(tabName) {
-    setPanelOpen(!panelOpen, tabName);
-  }
-
-  function switchTab(tabName) {
-    activeTab = tabName === 'growth' ? 'growth' : 'stats';
-    panelTabs.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === activeTab));
-    tabStats.classList.toggle('hidden', activeTab !== 'stats');
-    tabGrowth.classList.toggle('hidden', activeTab !== 'growth');
-  }
-
-  panelTabs.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-  panelCloseBtn.addEventListener('click', () => setPanelOpen(false));
-
-  // ===== Form & Evolution Controls =====
-  function setManualForm(formId) {
-    if (!VALID_FORMS.includes(formId)) return;
-    state.autoGrow = false;
-    state.manualForm = formId;
-    state.isMiracle = FORMS[formId].miracle;
-    playChime([[783.99, 0, 0.12], [1046.5, 0.08, 0.2]], 0.06);
-    showToast(`切换：${FORMS[formId].label}`);
-    renderAll();
-    saveState();
-  }
-
-  function toggleMiracleForm() {
-    const g = computeGrowthProgress();
-    if (g.isMiracle) {
-      // Return to Normal form
-      state.isMiracle = false;
-      if (!state.autoGrow) {
-        state.manualForm = state.manualForm.replace('miracle-', 'normal-');
-      }
-      playChime([[783.99, 0, 0.12], [659.25, 0.1, 0.18]], 0.06);
-      showToast('已切回普通美丽花宝');
+    if (activePanel === 'feed' || activePanel === 'clean' || activePanel === 'health' || activePanel === 'event') {
+      mountPanelSwfIcons(activePanel);
     } else {
-      // Awaken into Miracle Huabao!
-      state.isMiracle = true;
-      if (!state.miracleStartedAt) state.miracleStartedAt = Date.now();
-      if (!state.autoGrow) {
-        state.manualForm = state.manualForm.replace('normal-', 'miracle-');
-      }
-      playChime([[659.25, 0, 0.1], [783.99, 0.09, 0.1], [1046.5, 0.18, 0.26]], 0.075);
-      showToast('✨ 觉醒为奇妙花宝!');
+      clearActiveIconPlayers();
     }
+  }
+
+  actionButtons.forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); openPanel(btn.dataset.action); }));
+  statusDisplayEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.isSick || state.sleepStartedAt || state.energy < 20) openPanel('health');
+    else if (state.workStartedAt || focusRunning) openPanel('event');
+    else openPanel('status');
+  });
+  stageEl.addEventListener('contextmenu', (e) => { e.preventDefault(); openPanel('status'); });
+  panelCloseBtn.addEventListener('click', () => { activePanel = null; clearActiveIconPlayers(); syncWindowLayout(); renderAll(); });
+  panelGrowthBtn.addEventListener('click', () => { activePanel = 'growth'; renderAll(); });
+  panelBackBtn.addEventListener('click', () => {
+    const backToEvent = EVENT_SUBVIEWS.includes(activePanel);
+    activePanel = backToEvent ? 'event' : 'status';
+    renderAll();
+    if (backToEvent) mountPanelSwfIcons('event');
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && activePanel) { activePanel = null; clearActiveIconPlayers(); syncWindowLayout(); renderAll(); } });
+
+  function commitNameFromInput() {
+    const cleaned = nameInput.value.trim().slice(0, 10);
+    state.name = cleaned || DEFAULT_STATE.name;
+    nameInput.value = state.name;
+    showToast(`花宝改名为「${state.name}」`);
     renderAll();
     saveState();
   }
+  nameSaveBtn.addEventListener('click', commitNameFromInput);
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitNameFromInput(); nameInput.blur(); } });
 
-  stageButtons.forEach((btn) => btn.addEventListener('click', () => setManualForm(btn.dataset.form)));
-  toggleMiracleBtn.addEventListener('click', toggleMiracleForm);
-
-  autoGrowCheckbox.addEventListener('change', () => {
-    state.autoGrow = autoGrowCheckbox.checked;
-    if (state.autoGrow && state.isMiracle && !state.miracleStartedAt) {
-      state.miracleStartedAt = Date.now();
-    }
-    showToast(state.autoGrow ? '已开启 7/14/21 天自动成长' : '已切换为手动预览模式');
-    renderAll();
-    saveState();
-  });
-
-  // ===== Quick Bar, Scale, Mute, Name Edit =====
-  actionButtons.forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      triggerAction(btn.dataset.action);
-    });
-  });
-
-  statusEl.addEventListener('click', (e) => {
-    e.stopPropagation();
-    togglePanel('stats');
-  });
-
-  stageEl.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    togglePanel('stats');
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && panelOpen) setPanelOpen(false);
-  });
-
-  function setScale(nextScale) {
-    const num = Number(nextScale);
+  function setScale(val) {
+    const num = Number(val);
     if (!VALID_SCALES.includes(num)) return;
     state.scale = num;
     syncWindowLayout();
     renderAll();
     saveState();
   }
-
   scaleButtons.forEach((btn) => btn.addEventListener('click', () => setScale(btn.dataset.scale)));
 
   muteBtn.addEventListener('click', () => {
@@ -764,38 +1536,84 @@
     if (!state.muted) playChime([[880, 0, 0.14]], 0.06);
   });
 
-  nameEl.addEventListener('dblclick', (e) => {
-    e.stopPropagation();
-    nameEl.setAttribute('contenteditable', 'true');
-    nameEl.focus();
-    const range = document.createRange();
-    range.selectNodeContents(nameEl);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+  idleAnimToggle.addEventListener('change', () => {
+    state.idleAnimEnabled = idleAnimToggle.checked;
+    if (!state.idleAnimEnabled && currentAction && currentAction.kind === 'idle-anim') {
+      if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+      currentAction = null;
+    }
+    rescheduleIdleAction();
+    showToast(state.idleAnimEnabled ? `已开启待机自主动作` : '已关闭待机自主动作');
+    renderAll();
+    saveState();
   });
 
-  function commitNameEdit() {
-    if (nameEl.getAttribute('contenteditable') !== 'true') return;
-    nameEl.removeAttribute('contenteditable');
-    const cleaned = nameEl.textContent.trim().slice(0, 10);
-    state.name = cleaned || DEFAULT_STATE.name;
+  idleAnimInterval.addEventListener('change', () => {
+    const val = Number(idleAnimInterval.value);
+    if (!VALID_IDLE_INTERVALS.includes(val)) return;
+    state.idleAnimIntervalSec = val;
+    rescheduleIdleAction();
+    const label = val < 60 ? `${val} 秒` : `${val / 60} 分钟`;
+    showToast(`待机动作间隔：每 ${label}`);
+    renderAll();
+    saveState();
+  });
+
+  // Strict Stage Switching: switching manually cancels autoGrow, NEVER loses real progress!
+  function setManualForm(formId) {
+    if (!VALID_FORMS.includes(formId)) return;
+    const real = computeRealGrowth();
+    state.autoGrow = false;
+    state.manualForm = formId;
+    playChime([[783.99, 0, 0.12], [1046.5, 0.08, 0.2]], 0.06);
+    if (FORMS[formId].miracle && !real.normalPerfectFull) {
+      showToast('完美未满21天，已切预览模式（进度保留）');
+    } else {
+      showToast(`预览：${FORMS[formId].label}（进度已保留）`);
+    }
     renderAll();
     saveState();
   }
 
-  nameEl.addEventListener('blur', commitNameEdit);
-  nameEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      commitNameEdit();
-    } else if (e.key === 'Escape') {
-      nameEl.removeAttribute('contenteditable');
-      renderAll();
+  stageButtons.forEach((btn) => btn.addEventListener('click', () => setManualForm(btn.dataset.form)));
+
+  autoGrowCheckbox.addEventListener('change', () => {
+    const real = computeRealGrowth();
+    state.autoGrow = autoGrowCheckbox.checked;
+    if (state.autoGrow && !real.normalPerfectFull) {
+      state.isMiracle = false;
     }
+    showToast(state.autoGrow ? '已恢复按天成长（进度保留）' : '已切预览模式（进度保留）');
+    renderAll();
+    saveState();
   });
 
-  // ===== Dragging & Click Pet =====
+  toggleMiracleBtn.addEventListener('click', () => {
+    const g = resolveDisplayForm();
+    if (g.isMiracle) {
+      state.isMiracle = false;
+      if (!state.autoGrow) state.manualForm = g.realFormId;
+      showToast('已切回普通美丽花宝');
+    } else if (g.normalPerfectFull) {
+      // Officially unlocked! Awaken Miracle & start accumulating Miracle growth days!
+      state.autoGrow = true;
+      state.isMiracle = true;
+      if (!state.miracleStartedAt) state.miracleStartedAt = Date.now();
+      playChime([[659.25, 0, 0.1], [783.99, 0.09, 0.1], [1046.5, 0.18, 0.26]], 0.08);
+      showToast('✨ 正式觉醒奇妙花宝，开始奇妙成长!');
+    } else {
+      // Normal Perfect NOT full yet -> switch to Miracle preview & cancel autoGrow, keep progress!
+      state.autoGrow = false;
+      state.manualForm = 'miracle-baby';
+      showToast('完美未满21天，已取消按天成长切为奇妙预览');
+    }
+    renderAll();
+    saveState();
+  });
+
+  // (Simulation sick button removed per user request)
+
+  // ===== Dragging & Zone Click =====
   stageEl.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     pointerDown = true;
@@ -812,26 +1630,17 @@
     const dist = Math.hypot(e.screenX - dragStartX, e.screenY - dragStartY);
     if (!isDragging && dist > 5) {
       isDragging = true;
-      if (panelOpen) setPanelOpen(false);
-      if (actionTimer) {
-        clearTimeout(actionTimer);
-        actionTimer = null;
-      }
-      currentAction = null;
-      stopActionFx();
+      if (activePanel) { activePanel = null; clearActiveIconPlayers(); syncWindowLayout(); }
       postHostMessage({ type: 'dragStart' });
       renderAll();
     }
-
     if (isDragging) {
       const vx = e.screenX - lastPointerX;
       lastPointerX = e.screenX;
       const tilt = clamp(-vx * 1.15, -18, 18);
       swayEl.style.transform = `rotate(${tilt.toFixed(1)}deg)`;
       clearTimeout(swayResetTimer);
-      swayResetTimer = setTimeout(() => {
-        swayEl.style.transform = 'rotate(0deg)';
-      }, 120);
+      swayResetTimer = setTimeout(() => { swayEl.style.transform = 'rotate(0deg)'; }, 120);
       postHostMessage({ type: 'dragMove' });
     }
   });
@@ -840,97 +1649,114 @@
     if (!pointerDown) return;
     pointerDown = false;
     try { stageEl.releasePointerCapture(e.pointerId); } catch (_) {}
-
     if (isDragging) {
       isDragging = false;
       swayEl.style.transform = 'rotate(0deg)';
       postHostMessage({ type: 'dragEnd' });
-      lastInteractionAt = Date.now();
       renderAll();
     } else {
-      triggerAction('pet');
+      petHuabaoAt(e.clientX, e.clientY);
     }
   }
 
   stageEl.addEventListener('pointerup', finishPointer);
   stageEl.addEventListener('pointercancel', finishPointer);
 
-  // ===== Organic Blink, Ambient Phrase Cycle & Live Gentle Decay =====
-  function scheduleNextBlink() {
-    setTimeout(() => {
-      if (!currentAction && !isDragging && computePassiveState() === 'idle') {
-        petCol.classList.add('is-blinking');
-        setTimeout(() => {
-          petCol.classList.remove('is-blinking');
-          if (Math.random() < 0.25) {
-            setTimeout(() => {
-              petCol.classList.add('is-blinking');
-              setTimeout(() => petCol.classList.remove('is-blinking'), 100);
-            }, 120);
-          }
-        }, 110);
-      }
-      scheduleNextBlink();
-    }, 2600 + Math.random() * 3200);
+  // ===== Spontaneous Idle Desktop Actions (Toggleable + Configurable 10s - 10min, Disabled During Focus) =====
+  function stopIdleAnimTimer() {
+    if (idleAnimTimer) {
+      clearTimeout(idleAnimTimer);
+      idleAnimTimer = null;
+    }
   }
-  scheduleNextBlink();
+
+  function rescheduleIdleAction() {
+    stopIdleAnimTimer();
+    if (!state.idleAnimEnabled || focusRunning) return;
+    const waitMs = Math.max(5000, state.idleAnimIntervalSec * 1000);
+    idleAnimTimer = setTimeout(() => {
+      idleAnimTimer = null;
+      const isFreeIdle = state.idleAnimEnabled && !isDragging && !currentAction && !state.isSick && !state.sleepStartedAt && !focusRunning && !state.workStartedAt && state.hunger >= 35 && state.clean >= 35;
+      if (isFreeIdle) {
+        const pick = IDLE_ACTIONS[Math.floor(Math.random() * IDLE_ACTIONS.length)];
+        runOneShotAction('idle-anim', pick.clipId, pick.label, pick.dur, pick.wide);
+      }
+      rescheduleIdleAction();
+    }, waitMs);
+  }
+  rescheduleIdleAction();
+
+  // Live 1s ticker: Work earnings & energy drain + 10:30-18:30 auto-stop + Sleep recovery
+  setInterval(() => {
+    if (state.workStartedAt) {
+      if (!enforceWorkHours(true)) {
+        state.energy = clamp(state.energy - WORK_ENERGY_PER_SEC, 0, 100);
+        if (state.energy <= 0) {
+          const earned = settleWorkEarnings(true);
+          playChime([[523.25, 0, 0.14], [440, 0.14, 0.22]], 0.065);
+          showToast(`精力耗尽自动下班！结算 +${earned.toFixed(2)} 豆，快去睡觉吧~`);
+          saveState();
+        }
+      }
+      renderAll();
+    } else if (state.sleepStartedAt) {
+      state.energy = clamp(state.energy + SLEEP_ENERGY_PER_SEC, 0, 100);
+      if (!state.isSick) {
+        state.health = clamp(state.health + SLEEP_HEALTH_PER_SEC, 0, 100);
+        updateSicknessTracker();
+      }
+      if (state.energy >= 100 && (state.isSick || state.health >= 100)) {
+        state.sleepStartedAt = null;
+        rescheduleIdleAction();
+        playChime([[659.25, 0, 0.1], [880, 0.1, 0.18]], 0.065);
+        showToast('花宝睡饱啦，精力满满！');
+        saveState();
+      }
+      renderAll();
+    }
+  }, 1000);
 
   setInterval(() => {
-    phraseIndex += 1;
+    phraseTick += 1;
     if (!currentAction && !isDragging) renderAll();
-  }, 10000);
+  }, 12000);
 
   setInterval(() => {
     state.hunger = clamp(state.hunger - 1, 0, 100);
     state.clean = clamp(state.clean - 0.6, 0, 100);
     state.mood = clamp(state.mood - 0.7, 0, 100);
-    if (state.hunger < 30 || state.clean < 30) {
-      state.health = clamp(state.health - 0.8, 0, 100);
-    } else if (state.hunger > 70 && state.clean > 70) {
+    if (!state.sleepStartedAt && !state.workStartedAt) {
+      state.energy = clamp(state.energy - 0.2, 0, 100);
+    }
+    if (state.hunger < 25 || state.clean < 25) {
+      state.health = clamp(state.health - 1.2, 0, 100);
+    } else if (!state.isSick && state.hunger > 70 && state.clean > 70) {
       state.health = clamp(state.health + 0.5, 0, 100);
     }
+    updateSicknessTracker();
     renderAll();
     saveState();
   }, 120000);
 
-  // ===== Native macOS Host Bridge Hooks =====
-  window.__huabaoLoadState = function (savedState) {
-    applyLoadedState(savedState);
-  };
-
-  window.__huabaoSetPanelSide = function (side) {
-    appShell.dataset.panelSide = side === 'right' ? 'right' : 'left';
-  };
-
-  window.__huabaoSetForm = function (formId) {
-    setManualForm(formId);
-  };
-
-  window.__huabaoSetScale = function (scale) {
-    setScale(scale);
-  };
-
-  window.__huabaoSetAlwaysShowBar = function (flag) {
-    state.alwaysShowBar = Boolean(flag);
-    renderAll();
-    saveState();
-  };
-
+  // ===== Native macOS Host Bridge =====
+  window.__huabaoLoadState = function (savedState) { applyLoadedState(savedState); };
+  window.__huabaoSetPanelSide = function (side) { appShell.dataset.panelSide = side === 'right' ? 'right' : 'left'; };
+  window.__huabaoSetForm = function (formId) { setManualForm(formId); };
+  window.__huabaoSetScale = function (scale) { setScale(scale); };
+  window.__huabaoSetAlwaysShowBar = function (flag) { state.alwaysShowBar = Boolean(flag); renderAll(); saveState(); };
   window.__huabaoTriggerAction = function (action) {
-    triggerAction(action);
+    if (action === 'panel' || action === 'status') openPanel('status');
+    else if (action === 'event') openPanel('event');
   };
-
-  window.__huabaoApplyCustomAssets = function (assetMap) {
-    customAssets = assetMap && typeof assetMap === 'object' ? assetMap : {};
-    applyCustomIcons();
-    renderAll();
-  };
+  window.__huabaoApplyCustomAssets = function () {};
 
   // Init
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) applyLoadedState(JSON.parse(saved));
   } catch (_) {}
+  ensureDailyLetters();
+  mountStaticSwfIcons();
   renderAll();
   syncWindowLayout();
   postHostMessage({ type: 'ready' });
