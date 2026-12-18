@@ -102,8 +102,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     private let updateRepo = "Leveltea/flower-baby"
+    private var inAppUpdater: InAppUpdateController?
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.3.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.4.0"
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -540,6 +541,24 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         return false
     }
 
+    private func cleanReleaseNotes(_ raw: String) -> String {
+        let lines = raw.components(separatedBy: .newlines).compactMap { line -> String? in
+            var s = line.trimmingCharacters(in: .whitespaces)
+            if s.isEmpty { return nil }
+            while s.hasPrefix("#") { s.removeFirst() }
+            s = s.trimmingCharacters(in: .whitespaces)
+            s = s.replacingOccurrences(of: "**", with: "")
+            s = s.replacingOccurrences(of: "`", with: "")
+            return s.isEmpty ? nil : s
+        }
+        let joined = lines.joined(separator: "\n")
+        if joined.isEmpty { return "包含新玩法与体验优化，覆盖安装将自动保留你的花宝存档。" }
+        if joined.count > 280 {
+            return String(joined.prefix(280)) + "…"
+        }
+        return joined
+    }
+
     private func checkForUpdates(interactive: Bool) {
         guard let url = URL(string: "https://api.github.com/repos/\(updateRepo)/releases/latest") else { return }
         var req = URLRequest(url: url, timeoutInterval: 10)
@@ -558,7 +577,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                         let alert = NSAlert()
                         alert.messageText = "暂时无法获取更新信息"
                         alert.informativeText = status == 404
-                            ? "当前版本 v\(self.appVersion)。暂未检测到已发布的公开 Release（若仓库为私密或尚未发布首个 Release，可稍后再试）。"
+                            ? "当前版本 v\(self.appVersion)。暂未检测到已发布的公开 Release，可稍后再试。"
                             : "网络请求失败，请检查网络连接后再试。"
                         alert.addButton(withTitle: "好")
                         alert.runModal()
@@ -569,19 +588,20 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
             let remoteVer = tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
             let releasePage = (json["html_url"] as? String) ?? "https://github.com/\(self.updateRepo)/releases/latest"
-            var downloadURLStr = releasePage
+            var dmgDownloadURL: URL? = nil
             if let assets = json["assets"] as? [[String: Any]] {
                 for a in assets {
                     if let name = a["name"] as? String,
-                       (name.hasSuffix(".dmg") || name.hasSuffix(".zip")),
-                       let dl = a["browser_download_url"] as? String {
-                        downloadURLStr = dl
+                       name.hasSuffix(".dmg"),
+                       let dl = a["browser_download_url"] as? String,
+                       let u = URL(string: dl) {
+                        dmgDownloadURL = u
                         break
                     }
                 }
             }
             let body = (json["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let previewBody = body.isEmpty ? "包含新玩法与体验优化，覆盖安装将自动保留你的花宝存档。" : String(body.prefix(260))
+            let previewBody = self.cleanReleaseNotes(body)
 
             DispatchQueue.main.async {
                 if self.isVersion(remoteVer, newerThan: self.appVersion) {
@@ -589,14 +609,19 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                     let alert = NSAlert()
                     alert.messageText = "发现小花宝新版本 v\(remoteVer)！"
                     alert.informativeText = "当前版本：v\(self.appVersion)\n\n\(previewBody)"
-                    alert.addButton(withTitle: "立即下载更新")
-                    alert.addButton(withTitle: "查看更新日志")
+                    alert.addButton(withTitle: "立即下载并更新")
                     alert.addButton(withTitle: "稍后再说")
                     let res = alert.runModal()
-                    if res == .alertFirstButtonReturn, let u = URL(string: downloadURLStr) {
-                        NSWorkspace.shared.open(u)
-                    } else if res == .alertSecondButtonReturn, let u = URL(string: releasePage) {
-                        NSWorkspace.shared.open(u)
+                    if res == .alertFirstButtonReturn {
+                        if let dmgURL = dmgDownloadURL {
+                            let updater = InAppUpdateController(version: remoteVer, downloadURL: dmgURL) { [weak self] in
+                                self?.inAppUpdater = nil
+                            }
+                            self.inAppUpdater = updater
+                            updater.start()
+                        } else if let u = URL(string: releasePage) {
+                            NSWorkspace.shared.open(u)
+                        }
                     }
                 } else if interactive {
                     NSApp.activate(ignoringOtherApps: true)
@@ -809,6 +834,236 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         default:
             break
         }
+    }
+}
+
+final class InAppUpdateController: NSObject, URLSessionDownloadDelegate {
+    private let version: String
+    private let downloadURL: URL
+    private let onFinish: () -> Void
+
+    private var panel: NSPanel!
+    private var titleLabel: NSTextField!
+    private var detailLabel: NSTextField!
+    private var progressBar: NSProgressIndicator!
+    private var cancelButton: NSButton!
+
+    private var session: URLSession?
+    private var downloadTask: URLSessionDownloadTask?
+    private var isCancelled = false
+
+    init(version: String, downloadURL: URL, onFinish: @escaping () -> Void) {
+        self.version = version
+        self.downloadURL = downloadURL
+        self.onFinish = onFinish
+        super.init()
+    }
+
+    func start() {
+        buildPanel()
+        NSApp.activate(ignoringOtherApps: true)
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 300
+        session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        var req = URLRequest(url: downloadURL)
+        req.setValue("HuabaoPet-Updater", forHTTPHeaderField: "User-Agent")
+        let task = session!.downloadTask(with: req)
+        downloadTask = task
+        task.resume()
+    }
+
+    private func buildPanel() {
+        let rect = NSRect(x: 0, y: 0, width: 390, height: 146)
+        panel = NSPanel(
+            contentRect: rect,
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "小花宝在线更新"
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.isReleasedWhenClosed = false
+
+        let content = NSView(frame: rect)
+        panel.contentView = content
+
+        let iconView = NSImageView(frame: NSRect(x: 20, y: 72, width: 52, height: 52))
+        iconView.image = NSApp.applicationIconImage
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        content.addSubview(iconView)
+
+        titleLabel = NSTextField(labelWithString: "正在下载小花宝 v\(version)…")
+        titleLabel.frame = NSRect(x: 86, y: 100, width: 284, height: 22)
+        titleLabel.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+        content.addSubview(titleLabel)
+
+        detailLabel = NSTextField(labelWithString: "正在连接下载服务器…")
+        detailLabel.frame = NSRect(x: 86, y: 78, width: 284, height: 18)
+        detailLabel.font = NSFont.systemFont(ofSize: 11.5)
+        detailLabel.textColor = .secondaryLabelColor
+        content.addSubview(detailLabel)
+
+        progressBar = NSProgressIndicator(frame: NSRect(x: 20, y: 48, width: 350, height: 16))
+        progressBar.style = .bar
+        progressBar.isIndeterminate = true
+        progressBar.startAnimation(nil)
+        content.addSubview(progressBar)
+
+        cancelButton = NSButton(title: "取消", target: self, action: #selector(cancelDownload))
+        cancelButton.bezelStyle = .rounded
+        cancelButton.frame = NSRect(x: 292, y: 14, width: 78, height: 26)
+        content.addSubview(cancelButton)
+    }
+
+    @objc private func cancelDownload() {
+        isCancelled = true
+        downloadTask?.cancel()
+        session?.invalidateAndCancel()
+        panel.close()
+        onFinish()
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        let writtenMB = Double(totalBytesWritten) / (1024.0 * 1024.0)
+        if totalBytesExpectedToWrite > 0 {
+            let totalMB = Double(totalBytesExpectedToWrite) / (1024.0 * 1024.0)
+            let pct = min(100.0, max(0.0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) * 100.0))
+            if progressBar.isIndeterminate {
+                progressBar.stopAnimation(nil)
+                progressBar.isIndeterminate = false
+                progressBar.minValue = 0
+                progressBar.maxValue = 100
+            }
+            progressBar.doubleValue = pct
+            detailLabel.stringValue = String(format: "%.1f MB / %.1f MB (%.0f%%)", writtenMB, totalMB, pct)
+        } else {
+            detailLabel.stringValue = String(format: "已下载 %.1f MB…", writtenMB)
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        if isCancelled { return }
+        let fm = FileManager.default
+        let dmgURL = fm.temporaryDirectory.appendingPathComponent("flower-baby-v\(version).dmg")
+        try? fm.removeItem(at: dmgURL)
+        do {
+            try fm.moveItem(at: location, to: dmgURL)
+        } catch {
+            showFailure("保存更新包失败：\(error.localizedDescription)")
+            return
+        }
+
+        titleLabel.stringValue = "下载完成，正在安装新版本…"
+        detailLabel.stringValue = "将自动替换当前应用并重启，存档完整保留"
+        progressBar.isIndeterminate = true
+        progressBar.startAnimation(nil)
+        cancelButton.isEnabled = false
+
+        installFromDMG(dmgURL: dmgURL)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if isCancelled { return }
+        if let err = error {
+            showFailure("下载失败：\(err.localizedDescription)")
+        }
+    }
+
+    private func installFromDMG(dmgURL: URL) {
+        let targetAppPath = Bundle.main.bundlePath
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let mntPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("huabao-mnt-\(UUID().uuidString)").path
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let attach = Process()
+            attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            attach.arguments = ["attach", dmgURL.path, "-nobrowse", "-quiet", "-mountpoint", mntPath]
+            do {
+                try attach.run()
+                attach.waitUntilExit()
+            } catch {
+                self.fallbackOpenDMG(dmgURL)
+                return
+            }
+
+            let sourceAppPath = (mntPath as NSString).appendingPathComponent("小花宝.app")
+            let fm = FileManager.default
+            guard attach.terminationStatus == 0,
+                  fm.fileExists(atPath: sourceAppPath),
+                  targetAppPath.hasSuffix(".app"),
+                  fm.isWritableFile(atPath: (targetAppPath as NSString).deletingLastPathComponent) else {
+                // Fallback: detach temp mount and open DMG directly in Finder for drag-to-replace
+                let detach = Process()
+                detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+                detach.arguments = ["detach", mntPath, "-quiet"]
+                try? detach.run()
+                detach.waitUntilExit()
+                self.fallbackOpenDMG(dmgURL)
+                return
+            }
+
+            // Detached shell script replaces current .app right after this process exits, strips quarantine, and relaunches!
+            let scriptPath = fm.temporaryDirectory.appendingPathComponent("huabao-apply-\(pid).sh").path
+            let esc: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+            let script = """
+            #!/bin/sh
+            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            rm -rf \(esc(targetAppPath))
+            cp -R \(esc(sourceAppPath)) \(esc(targetAppPath))
+            xattr -cr \(esc(targetAppPath)) 2>/dev/null || true
+            /usr/bin/hdiutil detach \(esc(mntPath)) -quiet 2>/dev/null || true
+            rm -f \(esc(dmgURL.path)) \(esc(scriptPath))
+            open \(esc(targetAppPath))
+            """
+            do {
+                try script.write(toFile: scriptPath, atomically: true, encoding: .utf8)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath)
+                let runner = Process()
+                runner.executableURL = URL(fileURLWithPath: "/bin/sh")
+                runner.arguments = [scriptPath]
+                try runner.run()
+                DispatchQueue.main.async {
+                    NSApp.terminate(nil)
+                }
+            } catch {
+                self.fallbackOpenDMG(dmgURL)
+            }
+        }
+    }
+
+    private func fallbackOpenDMG(_ dmgURL: URL) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.panel.close()
+            NSWorkspace.shared.open(dmgURL)
+            let alert = NSAlert()
+            alert.messageText = "更新包已下载完成"
+            alert.informativeText = "已为你打开安装包，将「小花宝.app」拖入「应用程序」替换即可完成更新（存档会自动保留）。"
+            alert.addButton(withTitle: "好")
+            alert.runModal()
+            self.onFinish()
+        }
+    }
+
+    private func showFailure(_ message: String) {
+        panel.close()
+        session?.invalidateAndCancel()
+        let alert = NSAlert()
+        alert.messageText = "更新未完成"
+        alert.informativeText = message
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+        onFinish()
     }
 }
 
