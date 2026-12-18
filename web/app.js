@@ -11,6 +11,15 @@
   const WORK_ENERGY_PER_SEC = WORK_ENERGY_PER_HOUR / 3600;
   const SLEEP_ENERGY_PER_SEC = 10 / 60;   // 睡觉恢复精力：10 / 分钟（约 10 分钟睡饱）
   const SLEEP_HEALTH_PER_SEC = 2 / 3600;  // 健康自然恢复：+2 / 小时（饱食与清洁均 >= 20 时）
+  const AWAKE_HUNGER_PER_HOUR = 6.0;      // 平时清醒衰减：饱食 -6 / 小时
+  const AWAKE_CLEAN_PER_HOUR = 4.5;       // 平时清醒衰减：清洁 -4.5 / 小时
+  const AWAKE_MOOD_PER_HOUR = 4.0;        // 平时清醒衰减：心情 -4 / 小时
+  const AWAKE_ENERGY_PER_HOUR = 5.0;      // 平时清醒衰减：精力 -5 / 小时（非打工/非睡觉）
+  const SLEEP_HUNGER_PER_HOUR = 0.5;      // 睡觉极慢衰减：饱食 -0.5 / 小时（通宵 16h 仅掉 8 点）
+  const SLEEP_CLEAN_PER_HOUR = 0.3;       // 睡觉极慢衰减：清洁 -0.3 / 小时
+  const SLEEP_MOOD_PER_HOUR = 0.25;       // 睡觉极慢衰减：心情 -0.25 / 小时
+  const DAY_SLEEP_WAKE_CHECK_SEC = 30;    // 10:30-18:30 睡满后每 30 秒概率自醒判定
+  const DAY_SLEEP_WAKE_PROB = 0.25;       // 每次判定 25% 概率自己醒来
   const STAT_DECAY_TICK_MS = 120000;      // 每 2 分钟结算一次在线自然变化（与离线统一速率）
   const STAT_DECAY_TICK_HOURS = STAT_DECAY_TICK_MS / 3600000;
   const WORK_START_MINS = 10 * 60 + 30;   // 10:30
@@ -79,13 +88,39 @@
     tickle: { clipId: 'pet-tickle', icon: './assets/swf/icons/800020.swf', label: '挠痒痒', mood: 15, toast: '挠痒痒咯咯笑~ 心情 +15' }
   };
 
-  // Spontaneous idle desktop actions so Huabao feels alive
-  const IDLE_ACTIONS = [
-    { clipId: 'focus-1', wide: true,  label: '偷偷玩蒲公英降落伞~', dur: 4500 },
-    { clipId: 'focus-2', wide: true,  label: '在弹簧床上蹦哒哒~',   dur: 4500 },
-    { clipId: 'focus-3', wide: true,  label: '转个圈圈撒花露~',     dur: 4500 },
-    { clipId: 'happy',   wide: false, label: '开心扑扇小翅膀~',     dur: 3400 }
-  ];
+  // Stage-authentic Spontaneous Idle Actions (ONLY props officially available to each stage, NO duplicates of Feed/Clean/Med/Pet!)
+  const IDLE_PROP_LABELS = {
+    '800004': '偷吃杏仁饼~',     '800005': '偷吃蓝莓蛋糕~',   '800006': '偷吃荷叶饼~',
+    '800007': '咔嚓吃露珠饼干~', '800008': '品尝蜂蜜饼~',     '800009': '吃向日葵饼~',
+    '800010': '吃蘑菇小饼~',     '800011': '吃雪花蛋糕~',     '800012': '吃草莓小饼~',
+    '800013': '吃石榴蛋糕~',     '800015': '摇拨浪鼓叮咚响~', '800021': '吹七彩泡泡机~',
+    '800022': '在蹦蹦床上跳跳~', '800023': '享受花瓣香香浴~', '800027': '品尝小点心~',
+    '800028': '享用花露零食~',   '800031': '玩蒲公英降落伞~', '800032': '在弹簧床上蹦哒哒~',
+    '800033': '吃美味花果点心~', '800034': '擦擦花瓣小脸~',   '800035': '洗个露珠小澡~',
+    '800037': '开心玩耍中~',     '800039': '品尝奇妙甜点~',   '800042': '吃香甜小点心~',
+    '800043': '偷吃小零食~',     '800049': '玩转小玩具~',     '800050': '转圈圈蹦跳中~'
+  };
+
+  const STAGE_IDLE_PROP_IDS = {
+    'normal-baby':     ['800004','800005','800006','800027','800028','800042','800043','800034','800035','800015','800031','800032','800050'],
+    'normal-growth':   ['800007','800008','800009','800010','800027','800028','800033','800042','800043','800021','800031','800032','800037','800050'],
+    'normal-perfect':  ['800011','800012','800013','800033','800042','800023','800022','800031','800032','800037','800050'],
+    'miracle-baby':    ['800004','800005','800006','800027','800028','800042','800043','800034','800035','800015','800031','800032','800050'],
+    'miracle-growth':  ['800007','800008','800009','800010','800027','800028','800033','800039','800042','800043','800021','800031','800032','800037','800050'],
+    'miracle-perfect': ['800007','800008','800009','800010','800011','800012','800013','800027','800028','800033','800039','800042','800023','800021','800022','800031','800032','800037','800050']
+  };
+
+  function pickStageIdleAction(formId) {
+    const ids = STAGE_IDLE_PROP_IDS[formId] || STAGE_IDLE_PROP_IDS['normal-baby'];
+    const pool = ids.map((id) => ({
+      clipId: `idle-${id}`,
+      wide: true,
+      label: IDLE_PROP_LABELS[id] || '开心玩耍中~',
+      dur: 4800
+    }));
+    pool.push({ clipId: 'happy', wide: false, label: '开心扑扇小翅膀~', dur: 3600 });
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
 
   // Flower Angel Tarot Deck (12 Classic Arcana with Flower Language)
   const TAROT_DECK = [
@@ -189,6 +224,7 @@
   let lastWeatherData = null;
   const petCol = document.getElementById('pet-column');
   const stageEl = document.getElementById('pet-stage');
+  const huabaoRigEl = document.getElementById('huabao-rig');
   const swayEl = document.getElementById('huabao-sway');
   const ruffleHostEl = document.getElementById('ruffle-host');
   const petVectorEl = document.getElementById('pet-vector');
@@ -199,6 +235,9 @@
   const focusFloatPill = document.getElementById('focus-float-pill');
   const fxLayer = document.getElementById('fx-layer');
   const toastLayer = document.getElementById('toast-layer');
+  const speechBubbleEl = document.getElementById('speech-bubble');
+  const speechBubbleText = document.getElementById('speech-bubble-text');
+  const speechBubbleReward = document.getElementById('speech-bubble-reward');
   const petZoneFxEl = document.getElementById('pet-zone-fx');
   const nameDisplayEl = document.getElementById('pet-name');
   const statusDisplayEl = document.getElementById('pet-status');
@@ -227,6 +266,7 @@
   const sleepSlotName = document.getElementById('sleep-slot-name');
   const sleepSlotSub = document.getElementById('sleep-slot-sub');
   const sleepToggleBtn = document.getElementById('sleep-toggle-btn');
+  const statusGrowthBox = document.getElementById('status-growth-box');
   const growthStageLabel = document.getElementById('growth-stage-label');
   const growthDaysText = document.getElementById('growth-days-text');
   const growthRealLabel = document.getElementById('growth-real-label');
@@ -418,6 +458,16 @@
     return mins >= WORK_START_MINS && mins < WORK_END_MINS;
   }
 
+  function isNightSleepHours(d = new Date()) {
+    return !isWithinWorkHours(d);
+  }
+
+  function todayMorningWakeMs(d = new Date()) {
+    const wake = new Date(d);
+    wake.setHours(10, 30, 0, 0);
+    return wake.getTime();
+  }
+
   function workCutoffMsForStart(startedAt) {
     const d = new Date(startedAt);
     d.setHours(18, 30, 0, 0);
@@ -527,22 +577,32 @@
     };
 
     // Unified offline decay & recovery (capped at 24h, identical per-hour rates as online!)
-    const elapsedSecTotal = clamp((Date.now() - Number(raw.lastSavedAt || Date.now())) / 1000, 0, 24 * 3600);
+    const nowMs = Date.now();
+    const elapsedSecTotal = clamp((nowMs - Number(raw.lastSavedAt || nowMs)) / 1000, 0, 24 * 3600);
     const elapsedHours = elapsedSecTotal / 3600;
     const isSleeping = Boolean(merged.sleepStartedAt);
     if (elapsedHours > 0.02) {
-      merged.hunger = clamp(merged.hunger - elapsedHours * (isSleeping ? 1.5 : 2.5), 0, 100);
-      merged.clean  = clamp(merged.clean  - elapsedHours * (isSleeping ? 0.75 : 1.75), 0, 100);
-      merged.mood   = clamp(merged.mood   - elapsedHours * (isSleeping ? 0.5 : 1.5), 0, 100);
+      merged.hunger = clamp(merged.hunger - elapsedHours * (isSleeping ? SLEEP_HUNGER_PER_HOUR : AWAKE_HUNGER_PER_HOUR), 0, 100);
+      merged.clean  = clamp(merged.clean  - elapsedHours * (isSleeping ? SLEEP_CLEAN_PER_HOUR  : AWAKE_CLEAN_PER_HOUR),  0, 100);
+      merged.mood   = clamp(merged.mood   - elapsedHours * (isSleeping ? SLEEP_MOOD_PER_HOUR   : AWAKE_MOOD_PER_HOUR),   0, 100);
       if (isSleeping) {
         merged.energy = clamp(merged.energy + elapsedSecTotal * SLEEP_ENERGY_PER_SEC, 0, 100);
-        if (merged.energy >= 100) merged.sleepStartedAt = null;
+        const wake1030 = todayMorningWakeMs(new Date(nowMs));
+        if (!isNightSleepHours(new Date(nowMs))) {
+          // Crossed 10:30 from overnight sleep -> auto wake up!
+          if (merged.sleepStartedAt < wake1030 && nowMs >= wake1030) {
+            merged.sleepStartedAt = null;
+          } else if (merged.energy >= 100 && Math.random() < 0.5) {
+            // Daytime nap (10:30-18:30) past full energy -> probabilistic self-wake
+            merged.sleepStartedAt = null;
+          }
+        }
       } else if (merged.workStartedAt) {
-        const effNow = Math.min(Date.now(), workCutoffMsForStart(merged.workStartedAt));
-        const workSec = Math.max(0, (effNow - Number(raw.lastSavedAt || Date.now())) / 1000);
+        const effNow = Math.min(nowMs, workCutoffMsForStart(merged.workStartedAt));
+        const workSec = Math.max(0, (effNow - Number(raw.lastSavedAt || nowMs)) / 1000);
         merged.energy = clamp(merged.energy - workSec * WORK_ENERGY_PER_SEC, 0, 100);
       } else {
-        merged.energy = clamp(merged.energy - elapsedHours * 2.0, 0, 100);
+        merged.energy = clamp(merged.energy - elapsedHours * AWAKE_ENERGY_PER_HOUR, 0, 100);
       }
       if (merged.hunger < 20 || merged.clean < 20) {
         merged.health = clamp(merged.health - elapsedHours * 6.0, 0, 100);
@@ -599,6 +659,7 @@
     if (work.working) return { text: `打工中：${work.loc.place}`, attention: false };
     if (state.sleepStartedAt) return { text: '香香睡觉中... Zzz', attention: false };
     if (focusRunning) return { text: `专注 ${formatMMSS(focusRemainingSec)}`, attention: false };
+    if (isNightSleepHours()) return { text: '天黑啦，点我哄花宝睡觉~', attention: true, bedtimePrompt: true };
     if (state.energy < 20) return { text: '困困啦，想去睡一觉~', attention: true };
     if (state.hunger < 35) return { text: '肚子饿扁啦，想吃莲蓬~', attention: true };
     if (state.clean < 35) return { text: '翅膀脏兮兮，想洗泡泡澡~', attention: true };
@@ -631,7 +692,7 @@
     if (currentAction) {
       if (currentAction.kind === 'idle-anim') {
         if (currentAction.clipId === 'happy' && meta.miracle) {
-          return { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: true, nativeAction: true };
+          return { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: true };
         }
         return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: Boolean(currentAction.wide), miracleHappy: false, nativeAction: Boolean(currentAction.wide) };
       }
@@ -640,18 +701,17 @@
 
     if (state.isSick) {
       return meta.miracle
-        ? { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false }
+        ? { url: `${dir}/normal.swf`, wideCenter: true, miracleHappy: false, nativeAction: false }
         : { url: `${dir}/ill.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
 
     if (state.sleepStartedAt) {
-      // Original 2013 Beauty Kingdom assets do not have a separate sleep.swf; use peaceful normal.swf + sleep breathe & Zzz (NOT sick/unhappy!)
-      return { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+      return { url: `${dir}/sleep.swf`, wideCenter: Boolean(meta.miracle), miracleHappy: false, nativeAction: false };
     }
 
     if (state.workStartedAt) {
       return meta.miracle
-        ? { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: true, nativeAction: true }
+        ? { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: true }
         : { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
 
@@ -659,10 +719,10 @@
       const mode = FOCUS_MODES[focusAnimIndex % FOCUS_MODES.length];
       if (mode.clipId === 'happy') {
         return meta.miracle
-          ? { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: true, nativeAction: true }
+          ? { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: true }
           : { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
       }
-      return { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+      return { url: `${dir}/normal.swf`, wideCenter: Boolean(meta.miracle), miracleHappy: false, nativeAction: false };
     }
 
     if (!meta.miracle) {
@@ -670,7 +730,7 @@
       if (state.clean < 35)  return { url: `${dir}/dirty.swf`,  wideCenter: false, miracleHappy: false, nativeAction: false };
       if (state.mood < 35)   return { url: `${dir}/unhappy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
     }
-    return { url: `${dir}/normal.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+    return { url: `${dir}/normal.swf`, wideCenter: Boolean(meta.miracle), miracleHappy: false, nativeAction: false };
   }
 
   function updateVisualBody(formId) {
@@ -768,6 +828,7 @@
     const statusInfo = computeStatusInfo();
     statusDisplayEl.textContent = statusInfo.text;
     statusDisplayEl.dataset.attention = statusInfo.attention ? 'true' : 'false';
+    appShell.classList.toggle('is-bedtime', Boolean(statusInfo.bedtimePrompt));
 
     // Alert dots: Lotus (Health/Energy) vs Event (Unread Mail)
     const unreadMails = state.letters.filter((m) => !m.read).length;
@@ -812,9 +873,13 @@
     sleepSlotName.textContent = isSleeping ? '醒来' : '休息';
     sleepSlotSub.textContent = isSleeping ? '睡觉中' : '回复精力';
 
-    growthStageLabel.textContent = state.autoGrow ? g.realStageLabel : `${g.displayLabel} (预览)`;
-    growthDaysText.textContent = g.realDaysText;
-    barGrowth.style.width = `${g.realPct}%`;
+    const showStatusGrowth = Boolean(state.autoGrow) && (!g.isMiracle || g.activeMiracleGrowth);
+    statusGrowthBox.classList.toggle('hidden', !showStatusGrowth);
+    if (showStatusGrowth) {
+      growthStageLabel.textContent = g.realStageLabel;
+      growthDaysText.textContent = g.realDaysText;
+      barGrowth.style.width = `${g.realPct}%`;
+    }
 
     // Growth View
     growthRealLabel.textContent = `成长进度 · ${g.realStageLabel}`;
@@ -1029,8 +1094,8 @@
   function showZonePetIcon(iconUrl, xPx, yPx) {
     clearTimeout(zoneFxTimer);
     petZoneFxEl.innerHTML = '';
-    petZoneFxEl.style.left = `${clamp(xPx, 24, 120)}px`;
-    petZoneFxEl.style.top = `${clamp(yPx, 20, 104)}px`;
+    petZoneFxEl.style.left = `${clamp(xPx, 68, 200)}px`;
+    petZoneFxEl.style.top = `${clamp(yPx, 58, 174)}px`;
     petZoneFxEl.classList.remove('hidden');
     void petZoneFxEl.offsetWidth;
     if (window.RufflePlayer) {
@@ -1048,9 +1113,11 @@
   }
 
   function petHuabaoAt(clientX, clientY) {
-    const rect = stageEl.getBoundingClientRect();
-    const relX = (clientX - rect.left) / (rect.width || 1);
-    const relY = (clientY - rect.top) / (rect.height || 1);
+    const rigRect = huabaoRigEl.getBoundingClientRect();
+    const stageRect = stageEl.getBoundingClientRect();
+    const relY = clamp((clientY - rigRect.top) / (rigRect.height || 1), 0, 1);
+    const relXStage = (clientX - stageRect.left) / (stageRect.width || 1);
+    const relYStage = (clientY - stageRect.top) / (stageRect.height || 1);
     const zoneKey = relY < 0.46 ? 'head' : (relY < 0.72 ? 'cheek' : 'tickle');
     const zone = PET_ZONES[zoneKey];
 
@@ -1059,7 +1126,7 @@
     updateSicknessTracker();
     playChime([[698.46, 0, 0.12], [880, 0.1, 0.2]], 0.06);
     spawnHearts();
-    showZonePetIcon(zone.icon, relX * 144, relY * 124);
+    showZonePetIcon(zone.icon, relXStage * 268, relYStage * 192);
     showToast(zone.toast);
 
     if (!focusRunning && !state.workStartedAt && !state.isSick) {
@@ -1102,30 +1169,39 @@
     return w.earnedExact;
   }
 
-  sleepToggleBtn.addEventListener('click', () => {
-    if (state.sleepStartedAt) {
-      state.sleepStartedAt = null;
-      rescheduleIdleAction();
-      playChime([[659.25, 0, 0.1], [880, 0.1, 0.16]], 0.06);
-      showToast('花宝伸个懒腰醒来啦~');
-    } else {
-      if (state.workStartedAt) settleWorkEarnings(true);
-      if (focusRunning) {
-        focusRunning = false;
-        clearInterval(focusInterval);
-        focusInterval = null;
-      }
-      stopIdleAnimTimer();
-      if (currentAction && currentAction.kind === 'idle-anim') {
-        if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
-        currentAction = null;
-      }
-      state.sleepStartedAt = Date.now();
-      playChime([[523.25, 0, 0.14], [440, 0.14, 0.22]], 0.055);
-      showToast('花宝盖好花瓣被子睡着啦 Zzz');
+  function startSleep() {
+    if (state.sleepStartedAt) return;
+    if (state.workStartedAt) settleWorkEarnings(true);
+    if (focusRunning) {
+      focusRunning = false;
+      clearInterval(focusInterval);
+      focusInterval = null;
     }
+    stopIdleAnimTimer();
+    if (currentAction && currentAction.kind === 'idle-anim') {
+      if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+      currentAction = null;
+    }
+    state.sleepStartedAt = Date.now();
+    playChime([[523.25, 0, 0.14], [440, 0.14, 0.22]], 0.055);
+    showToast('花宝盖好花瓣被子睡着啦 Zzz');
     renderAll();
     saveState();
+  }
+
+  function wakeUpSleep(toastMsg = '花宝伸个懒腰醒来啦~') {
+    if (!state.sleepStartedAt) return;
+    state.sleepStartedAt = null;
+    rescheduleIdleAction();
+    playChime([[659.25, 0, 0.1], [880, 0.1, 0.18]], 0.065);
+    showToast(toastMsg);
+    renderAll();
+    saveState();
+  }
+
+  sleepToggleBtn.addEventListener('click', () => {
+    if (state.sleepStartedAt) wakeUpSleep('花宝伸个懒腰醒来啦~');
+    else startSleep();
   });
 
   tileWork.addEventListener('click', () => {
@@ -1361,6 +1437,36 @@
   memoAddBtn.addEventListener('click', addMemoFromInput);
   memoInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMemoFromInput(); } });
 
+  const FOCUS_COMPLETE_LINES = [
+    '专注满 40 分钟啦！快站起来走两步、喝口温水，休息 5 分钟再继续吧~',
+    '哇，好认真呀！现在休息 5 分钟，伸个大懒腰、看看窗外放松下眼睛吧✿',
+    '40 分钟达成！离开屏幕活动一下肩膀，去倒杯水润润喉咙，休息 5 分钟哦~',
+    '辛苦啦！花宝监督你休息 5 分钟：站起来溜达一圈、喝几口水，充好电再出发！',
+    '叮咚~ 专注完成！眨眨眼睛、转转脖子，顺便喝杯水歇 5 分钟吧♡',
+    '太棒啦！已经专心工作 40 分钟了，快起身舒展一下身体，给自己放 5 分钟小假~',
+    '专注计时结束啦！去接杯水喝、原地走动一下，让大脑和眼睛休息 5 分钟吧✿',
+    '小花宝为你鼓掌！先停下手头的事，站起来伸展 5 分钟、喝口水再回来哦~'
+  ];
+
+  let speechBubbleTimer = null;
+  function hideSpeechBubble() {
+    if (speechBubbleTimer) { clearTimeout(speechBubbleTimer); speechBubbleTimer = null; }
+    speechBubbleEl.classList.add('hidden');
+  }
+  function showSpeechBubble(text, rewardText = '', durationMs = 16000) {
+    if (speechBubbleTimer) { clearTimeout(speechBubbleTimer); speechBubbleTimer = null; }
+    speechBubbleText.textContent = text;
+    if (rewardText) {
+      speechBubbleReward.textContent = rewardText;
+      speechBubbleReward.classList.remove('hidden');
+    } else {
+      speechBubbleReward.classList.add('hidden');
+    }
+    speechBubbleEl.classList.remove('hidden');
+    speechBubbleTimer = setTimeout(hideSpeechBubble, durationMs);
+  }
+  speechBubbleEl.addEventListener('click', (e) => { e.stopPropagation(); hideSpeechBubble(); });
+
   function toggleFocusTimer() {
     if (focusRunning) {
       focusRunning = false;
@@ -1403,8 +1509,15 @@
         rescheduleIdleAction();
         state.mood = clamp(state.mood + 20, 0, 100);
         if (!state.isSick) state.health = clamp(state.health + 10, 0, 100);
+        const rewardFood = FEED_ITEMS[Math.floor(Math.random() * FEED_ITEMS.length)];
+        const rewardClean = CLEAN_ITEMS[Math.floor(Math.random() * CLEAN_ITEMS.length)];
+        state.inventory[rewardFood.id] = (state.inventory[rewardFood.id] || 0) + 1;
+        state.inventory[rewardClean.id] = (state.inventory[rewardClean.id] || 0) + 1;
+        const restLine = FOCUS_COMPLETE_LINES[Math.floor(Math.random() * FOCUS_COMPLETE_LINES.length)];
         playChime([[523.25, 0, 0.12], [659.25, 0.1, 0.12], [783.99, 0.2, 0.14], [1046.5, 0.32, 0.3]], 0.08);
-        showToast('完成 40 分钟专注！心情 +20 ✿');
+        spawnFx('✨', 100, 96, 26);
+        spawnFx('✿', 168, 96, 24);
+        showSpeechBubble(restLine, `🎁 奖励：${rewardFood.name} ×1、${rewardClean.name} ×1`, 16000);
         saveState();
       }
       renderAll();
@@ -1508,6 +1621,8 @@
   actionButtons.forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); openPanel(btn.dataset.action); }));
   statusDisplayEl.addEventListener('click', (e) => {
     e.stopPropagation();
+    const st = computeStatusInfo();
+    if (st.bedtimePrompt) { startSleep(); return; }
     if (state.isSick || state.sleepStartedAt || state.energy < 20) openPanel('health');
     else if (state.workStartedAt || focusRunning) openPanel('event');
     else openPanel('status');
@@ -1693,7 +1808,8 @@
       idleAnimTimer = null;
       const isFreeIdle = state.idleAnimEnabled && !isDragging && !currentAction && !state.isSick && !state.sleepStartedAt && !focusRunning && !state.workStartedAt && state.hunger >= 35 && state.clean >= 35;
       if (isFreeIdle) {
-        const pick = IDLE_ACTIONS[Math.floor(Math.random() * IDLE_ACTIONS.length)];
+        const g = resolveDisplayForm();
+        const pick = pickStageIdleAction(g.formId);
         runOneShotAction('idle-anim', pick.clipId, pick.label, pick.dur, pick.wide);
       }
       rescheduleIdleAction();
@@ -1701,9 +1817,11 @@
   }
   rescheduleIdleAction();
 
-  // Live 1s ticker: Work earnings & energy drain + 10:30-18:30 auto-stop + Sleep recovery
+  // Live 1s ticker: Work earnings & energy drain + 10:30-18:30 auto-stop + Sleep schedule & recovery
+  let sleepFullTickSec = 0;
   setInterval(() => {
     if (state.workStartedAt) {
+      sleepFullTickSec = 0;
       if (!enforceWorkHours(true)) {
         state.energy = clamp(state.energy - WORK_ENERGY_PER_SEC, 0, 100);
         if (state.energy <= 0) {
@@ -1720,14 +1838,35 @@
         state.health = clamp(state.health + SLEEP_HEALTH_PER_SEC, 0, 100);
         updateSicknessTracker();
       }
-      if (state.energy >= 100) {
-        state.sleepStartedAt = null;
-        rescheduleIdleAction();
-        playChime([[659.25, 0, 0.1], [880, 0.1, 0.18]], 0.065);
-        showToast('花宝睡饱啦，精力满满！');
-        saveState();
+      const now = new Date();
+      if (!isNightSleepHours(now)) {
+        // Daytime (10:30 - 18:30):
+        // 1) If slept from overnight (before today 10:30), automatically wake at 10:30!
+        if (state.sleepStartedAt < todayMorningWakeMs(now)) {
+          sleepFullTickSec = 0;
+          wakeUpSleep('早安！10:30 啦，花宝精力满满醒来啦~');
+          return;
+        }
+        // 2) Daytime nap: once energy is full, probabilistic self-wake every 30s
+        if (state.energy >= 100) {
+          sleepFullTickSec += 1;
+          if (sleepFullTickSec >= DAY_SLEEP_WAKE_CHECK_SEC) {
+            sleepFullTickSec = 0;
+            if (Math.random() < DAY_SLEEP_WAKE_PROB) {
+              wakeUpSleep('花宝睡饱啦，伸个懒腰自己醒来啦！');
+              return;
+            }
+          }
+        } else {
+          sleepFullTickSec = 0;
+        }
+      } else {
+        // Nighttime (18:30 - 10:30): NEVER auto-wake!
+        sleepFullTickSec = 0;
       }
       renderAll();
+    } else {
+      sleepFullTickSec = 0;
     }
   }, 1000);
 
@@ -1736,15 +1875,15 @@
     if (!currentAction && !isDragging) renderAll();
   }, 12000);
 
-  // Unified online natural decay (comfortable desktop-pet pace)
+  // Unified online natural decay (lively awake pace, ultra-low sleep decay)
   setInterval(() => {
     const h = STAT_DECAY_TICK_HOURS;
     const sleeping = Boolean(state.sleepStartedAt);
-    state.hunger = clamp(state.hunger - h * (sleeping ? 1.5 : 2.5), 0, 100);
-    state.clean  = clamp(state.clean  - h * (sleeping ? 0.75 : 1.75), 0, 100);
-    state.mood   = clamp(state.mood   - h * (sleeping ? 0.5 : 1.5), 0, 100);
+    state.hunger = clamp(state.hunger - h * (sleeping ? SLEEP_HUNGER_PER_HOUR : AWAKE_HUNGER_PER_HOUR), 0, 100);
+    state.clean  = clamp(state.clean  - h * (sleeping ? SLEEP_CLEAN_PER_HOUR  : AWAKE_CLEAN_PER_HOUR),  0, 100);
+    state.mood   = clamp(state.mood   - h * (sleeping ? SLEEP_MOOD_PER_HOUR   : AWAKE_MOOD_PER_HOUR),   0, 100);
     if (!sleeping && !state.workStartedAt) {
-      state.energy = clamp(state.energy - h * 2.0, 0, 100);
+      state.energy = clamp(state.energy - h * AWAKE_ENERGY_PER_HOUR, 0, 100);
     }
     if (state.hunger < 20 || state.clean < 20) {
       state.health = clamp(state.health - h * 6.0, 0, 100);

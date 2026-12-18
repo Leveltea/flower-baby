@@ -46,8 +46,8 @@ body {
 /* ===== Pet Column (scales uniformly 80% / 100% / 120%) ===== */
 .pet-column {
   position: relative;
-  width: calc(208px * var(--pet-scale));
-  height: calc(218px * var(--pet-scale));
+  width: calc(280px * var(--pet-scale));
+  height: calc(286px * var(--pet-scale));
   flex-shrink: 0;
   display: flex;
   align-items: flex-start;
@@ -55,8 +55,8 @@ body {
 }
 
 .pet-scaler {
-  width: 208px;
-  height: 218px;
+  width: 280px;
+  height: 286px;
   transform: scale(var(--pet-scale));
   transform-origin: top center;
   display: flex;
@@ -68,8 +68,8 @@ body {
 
 .pet-stage {
   position: relative;
-  width: 144px;
-  height: 124px;
+  width: 268px;
+  height: 192px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -214,8 +214,8 @@ body {
 /* Work Location Official Game Signboard / Lotus FIXED in Top-Left (Matches User Blue-Box Size!) */
 .work-prop-layer {
   position: absolute;
-  top: 0px;
-  left: -6px;
+  top: 46px;
+  left: 40px;
   width: 64px;
   height: 58px;
   pointer-events: none;
@@ -229,8 +229,8 @@ body {
 /* Unread Mail Floating Official Icon on Huabao's Top-Right (Clickable -> Opens Mailbox!) */
 .mail-float-btn {
   position: absolute;
-  top: 2px;
-  right: 6px;
+  top: 48px;
+  right: 46px;
   width: 34px;
   height: 34px;
   border: none;
@@ -282,8 +282,8 @@ body {
 /* Sleeping Zzz Floating Bubbles above Huabao */
 .sleep-zzz-layer {
   position: absolute;
-  top: 4px;
-  right: 12px;
+  top: 52px;
+  right: 54px;
   width: 36px;
   height: 44px;
   pointer-events: none;
@@ -345,10 +345,11 @@ body {
   pointer-events: auto;
 }
 
-/* When working, sleeping, or focusing, always show status in the status slot even when not hovering! */
+/* When working, sleeping, focusing, or bedtime prompt (after 18:30), always show status in the status slot! */
 .app-shell.is-working .pet-status,
 .app-shell.is-sleeping .pet-status,
-.app-shell.is-focusing .pet-status {
+.app-shell.is-focusing .pet-status,
+.app-shell.is-bedtime .pet-status {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
@@ -689,15 +690,27 @@ body {
 .growth-days { font-size: 10px; font-weight: 600; color: #a36280; }
 .growth-track { height: 7px; }
 
+.idle-anim-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff4f9 100%);
+  border: 1px solid #ecc0d6;
+}
+
 .idle-anim-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 4px 7px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #ffffff 0%, #fff4f9 100%);
-  border: 1px solid #ecc0d6;
+}
+
+.idle-anim-desc {
+  font-size: 9.5px;
+  line-height: 1.38;
+  color: #96607a;
 }
 
 .idle-toggle-label {
@@ -1237,7 +1250,7 @@ body {
 .toast-pill {
   position: absolute;
   left: 50%;
-  top: 2px;
+  top: 28px;
   transform: translateX(-50%);
   padding: 2px 8px;
   border-radius: 4px;
@@ -1249,6 +1262,73 @@ body {
   white-space: nowrap;
   box-shadow: 0 2px 8px rgba(176, 68, 118, 0.2);
   animation: toastUp 1.6s ease-out forwards;
+}
+
+/* Huabao Speech Bubble (40-min Focus completion rest reminder + item reward) */
+.speech-bubble {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 224px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff3f9 100%);
+  border: 1.5px solid #e688b4;
+  box-shadow: 0 3px 10px rgba(168, 60, 112, 0.22);
+  color: #6b2246;
+  z-index: 20;
+  cursor: pointer;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  animation: bubbleIn 0.22s ease-out;
+}
+
+.speech-bubble::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  border-width: 7px 6px 0 6px;
+  border-style: solid;
+  border-color: #e688b4 transparent transparent transparent;
+}
+
+.speech-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  border-width: 6px 5px 0 5px;
+  border-style: solid;
+  border-color: #fff3f9 transparent transparent transparent;
+}
+
+.speech-bubble-text {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #6b2246;
+}
+
+.speech-bubble-reward {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #b52b6c;
+  padding-top: 2px;
+  border-top: 1px dashed #efc4d9;
+}
+
+@keyframes bubbleIn {
+  from { opacity: 0; transform: translate(-50%, 6px) scale(0.95); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 @keyframes panelAppear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }

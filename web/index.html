@@ -78,8 +78,8 @@
             </div>
           </div>
 
-          <!-- Always-preserved Growth Progress Bar -->
-          <div class="growth-box">
+          <!-- Growth Progress Bar (Only shown in active daily-growth mode) -->
+          <div id="status-growth-box" class="growth-box">
             <div class="growth-header">
               <span id="growth-stage-label" class="growth-stage">婴儿阶段</span>
               <span id="growth-days-text" class="growth-days">第 1 / 7 天</span>
@@ -87,19 +87,22 @@
             <div class="stat-track growth-track"><div id="bar-growth" class="stat-fill growth"></div></div>
           </div>
 
-          <div class="idle-anim-row">
-            <label class="idle-toggle-label" title="开启后花宝在桌面待机时会定时触发小动作（专注时自动暂停）">
-              <input id="idle-anim-toggle" type="checkbox" checked />
-              <span>待机动作</span>
-            </label>
-            <select id="idle-anim-interval" class="floral-select" aria-label="待机动作间隔时长">
-              <option value="10">每 10 秒</option>
-              <option value="30" selected>每 30 秒</option>
-              <option value="60">每 1 分钟</option>
-              <option value="180">每 3 分钟</option>
-              <option value="300">每 5 分钟</option>
-              <option value="600">每 10 分钟</option>
-            </select>
+          <div class="idle-anim-box">
+            <div class="idle-anim-row">
+              <label class="idle-toggle-label">
+                <input id="idle-anim-toggle" type="checkbox" checked />
+                <span>待机动作</span>
+              </label>
+              <select id="idle-anim-interval" class="floral-select" aria-label="待机动作间隔时长">
+                <option value="10">每 10 秒</option>
+                <option value="30" selected>每 30 秒</option>
+                <option value="60">每 1 分钟</option>
+                <option value="180">每 3 分钟</option>
+                <option value="300">每 5 分钟</option>
+                <option value="600">每 10 分钟</option>
+              </select>
+            </div>
+            <div class="idle-anim-desc">开启后，花宝待机时会定时随机播放当前阶段专属小动作（玩耍、吃零食等）</div>
           </div>
 
           <div class="panel-controls">
@@ -311,6 +314,10 @@
       <div id="pet-scaler" class="pet-scaler">
         <div id="pet-stage" class="pet-stage" title="拖拽移动 · 点头摸头 · 点脸亲亲 · 点身子挠痒痒">
           <div id="focus-float-pill" class="focus-float-pill hidden">专注 40:00</div>
+          <div id="speech-bubble" class="speech-bubble hidden" role="button" title="点击收起">
+            <div id="speech-bubble-text" class="speech-bubble-text"></div>
+            <div id="speech-bubble-reward" class="speech-bubble-reward hidden"></div>
+          </div>
           <div id="toast-layer" class="toast-layer"></div>
           <div id="fx-layer" class="fx-layer"></div>
           <div id="pet-zone-fx" class="pet-zone-fx hidden" aria-hidden="true"></div>

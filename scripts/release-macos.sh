@@ -1,10 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
+setopt null_glob
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_VERSION="${APP_VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null | tr -d '[:space:]' || echo "0.3.0")}"
+APP_VERSION="${APP_VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null | tr -d '[:space:]' || echo "0.4.0")}"
 DIST_DIR="$ROOT_DIR/dist"
-DMG_NAME="小花宝-v${APP_VERSION}-macOS-arm64.dmg"
+DMG_NAME="flower-baby-v${APP_VERSION}-macOS-arm64.dmg"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
 DMG_STAGE="$ROOT_DIR/.dmg-stage"
 

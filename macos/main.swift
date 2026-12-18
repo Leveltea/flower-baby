@@ -82,8 +82,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var dragInitialMouse: NSPoint = .zero
     private var dragInitialOrigin: NSPoint = .zero
 
-    private let basePetWidth: CGFloat = 216
-    private let basePetHeight: CGFloat = 226
+    private let basePetWidth: CGFloat = 288
+    private let basePetHeight: CGFloat = 294
     private let sidePanelWidth: CGFloat = 244
     private let sidePanelGap: CGFloat = 8
     private let sidePanelMinHeight: CGFloat = 256
@@ -155,8 +155,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     private func petCompactSize(for scale: CGFloat) -> NSSize {
         return NSSize(
-            width: round(208 * scale + 8),
-            height: round(218 * scale + 8)
+            width: round(280 * scale + 8),
+            height: round(286 * scale + 8)
         )
     }
 
