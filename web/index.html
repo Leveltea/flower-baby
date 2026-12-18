@@ -122,7 +122,7 @@
         <!-- View 1B: 成长阶段与奇妙觉醒 -->
         <div id="view-growth" class="panel-view hidden">
           <div class="section-row">
-            <span class="section-label">普通美丽花宝（7/14/21天）</span>
+            <span class="section-label">普通花宝（7/14/21天）</span>
             <label class="auto-grow-toggle">
               <input id="auto-grow-checkbox" type="checkbox" />
               <span>按天成长</span>
@@ -155,7 +155,60 @@
             </div>
           </div>
 
+          <div class="kingdom-box">
+            <div class="kingdom-header">
+              <span class="section-label">更改国籍</span>
+            </div>
+            <div class="kingdom-grid-4">
+              <button class="kingdom-btn" data-kingdom="love" type="button" title="切换为爱心国花宝">
+                <span class="swf-icon-box kingdom-swf-icon" data-icon-swf="./assets/swf/icons/kingdom-love.swf" aria-hidden="true"></span>
+                <span>爱心国</span>
+              </button>
+              <button class="kingdom-btn" data-kingdom="beauty" type="button" title="切换为美丽国花宝">
+                <span class="swf-icon-box kingdom-swf-icon" data-icon-swf="./assets/swf/icons/kingdom-beauty.swf" aria-hidden="true"></span>
+                <span>美丽国</span>
+              </button>
+              <button class="kingdom-btn" data-kingdom="wisdom" type="button" title="切换为智慧国花宝">
+                <span class="swf-icon-box kingdom-swf-icon" data-icon-swf="./assets/swf/icons/kingdom-wisdom.swf" aria-hidden="true"></span>
+                <span>智慧国</span>
+              </button>
+              <button class="kingdom-btn" data-kingdom="courage" type="button" title="切换为勇气国花宝">
+                <span class="swf-icon-box kingdom-swf-icon" data-icon-swf="./assets/swf/icons/kingdom-courage.swf" aria-hidden="true"></span>
+                <span>勇气国</span>
+              </button>
+            </div>
+          </div>
+
           <div id="growth-hint" class="growth-hint"></div>
+        </div>
+
+        <!-- View 1C: 首次打开 / 重选四大国婴儿花宝 -->
+        <div id="view-ceremony" class="panel-view hidden">
+          <div class="ceremony-step">
+            <div class="ceremony-lead">欢迎来到拉贝尔大陆！选择一只属于你的<strong>婴儿阶段小花宝</strong>开启陪伴吧✿</div>
+            <div class="ceremony-grid">
+              <button class="ceremony-card" data-ceremony-kingdom="love" type="button">
+                <div class="swf-icon-box ceremony-baby-swf" data-icon-swf="./assets/swf/love/normal-baby/normal.swf"></div>
+                <div class="ceremony-card-title">爱心国花宝</div>
+                <div class="ceremony-card-sub">温柔治愈 · 婴儿阶段</div>
+              </button>
+              <button class="ceremony-card" data-ceremony-kingdom="beauty" type="button">
+                <div class="swf-icon-box ceremony-baby-swf" data-icon-swf="./assets/swf/beauty/normal-baby/normal.swf"></div>
+                <div class="ceremony-card-title">美丽国花宝</div>
+                <div class="ceremony-card-sub">梦幻优雅 · 婴儿阶段</div>
+              </button>
+              <button class="ceremony-card" data-ceremony-kingdom="wisdom" type="button">
+                <div class="swf-icon-box ceremony-baby-swf" data-icon-swf="./assets/swf/wisdom/normal-baby/normal.swf"></div>
+                <div class="ceremony-card-title">智慧国花宝</div>
+                <div class="ceremony-card-sub">灵动聪慧 · 婴儿阶段</div>
+              </button>
+              <button class="ceremony-card" data-ceremony-kingdom="courage" type="button">
+                <div class="swf-icon-box ceremony-baby-swf" data-icon-swf="./assets/swf/courage/normal-baby/normal.swf"></div>
+                <div class="ceremony-card-title">勇气国花宝</div>
+                <div class="ceremony-card-sub">炽热元气 · 婴儿阶段</div>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- View 2: 喂食道具（原价购买 + 库存使用） -->

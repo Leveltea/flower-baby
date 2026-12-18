@@ -28,6 +28,14 @@
   const VALID_SCALES = [0.8, 1, 1.2];
   const VALID_IDLE_INTERVALS = [10, 30, 60, 180, 300, 600];
 
+  const KINGDOMS = {
+    love:    { id: 'love',    name: '爱心国', homePlace: '仙藤树梢' },
+    beauty:  { id: 'beauty',  name: '美丽国', homePlace: '美丽湖东' },
+    wisdom:  { id: 'wisdom',  name: '智慧国', homePlace: '智慧古树' },
+    courage: { id: 'courage', name: '勇气国', homePlace: '勇气古堡' }
+  };
+  const VALID_KINGDOMS = Object.keys(KINGDOMS);
+
   // 7 Official 《小花仙》 Random Work Locations (each with official map signboard / lotus SWF fixed in top-left!)
   const WORK_LOCATIONS = {
     news:      { place: '叶子报馆',       swf: './assets/swf/work/work-news.swf' },
@@ -88,30 +96,63 @@
     tickle: { clipId: 'pet-tickle', icon: './assets/swf/icons/800020.swf', label: '挠痒痒', mood: 15, toast: '挠痒痒咯咯笑~ 心情 +15' }
   };
 
-  // Stage-authentic Spontaneous Idle Actions (ONLY props officially available to each stage, NO duplicates of Feed/Clean/Med/Pet!)
+  // Stage-authentic Spontaneous Idle Actions (ONLY props officially available to each kingdom & stage!)
   const IDLE_PROP_LABELS = {
     '800004': '偷吃杏仁饼~',     '800005': '偷吃蓝莓蛋糕~',   '800006': '偷吃荷叶饼~',
     '800007': '咔嚓吃露珠饼干~', '800008': '品尝蜂蜜饼~',     '800009': '吃向日葵饼~',
     '800010': '吃蘑菇小饼~',     '800011': '吃雪花蛋糕~',     '800012': '吃草莓小饼~',
     '800013': '吃石榴蛋糕~',     '800015': '摇拨浪鼓叮咚响~', '800021': '吹七彩泡泡机~',
     '800022': '在蹦蹦床上跳跳~', '800023': '享受花瓣香香浴~', '800027': '品尝小点心~',
-    '800028': '享用花露零食~',   '800031': '玩蒲公英降落伞~', '800032': '在弹簧床上蹦哒哒~',
-    '800033': '吃美味花果点心~', '800034': '擦擦花瓣小脸~',   '800035': '洗个露珠小澡~',
-    '800037': '开心玩耍中~',     '800039': '品尝奇妙甜点~',   '800042': '吃香甜小点心~',
-    '800043': '偷吃小零食~',     '800049': '玩转小玩具~',     '800050': '转圈圈蹦跳中~'
+    '800028': '享用花露零食~',   '800030': '擦擦亮晶晶小脸~', '800031': '玩蒲公英降落伞~',
+    '800032': '在弹簧床上蹦哒哒~', '800033': '吃美味花果点心~', '800034': '擦擦花瓣小脸~',
+    '800035': '洗个露珠小澡~',   '800036': '梳梳小翅膀~',     '800037': '开心玩耍中~',
+    '800038': '品尝爱心甜点~',   '800039': '品尝奇妙甜点~',   '800040': '吃花蜜小点心~',
+    '800042': '吃香甜小点心~',   '800043': '偷吃小零食~',     '800044': '品尝智慧果饼~',
+    '800045': '品尝蓝莓小饼~',   '800046': '享用花露布丁~',   '800047': '品尝勇气饼干~',
+    '800048': '偷吃蜂蜜烤饼~',   '800049': '玩转小玩具~',     '800050': '转圈圈蹦跳中~',
+    '800051': '举起小风车奔跑~', '800052': '挥舞小魔法棒~',   '800053': '开心转圈圈~',
+    '800054': '洗个香香泡泡澡~', '800055': '擦干亮晶晶翅膀~', '800056': '品尝元气点心~',
+    '800057': '开怀大笑玩耍中~', '800058': '享用果味小零食~'
   };
 
-  const STAGE_IDLE_PROP_IDS = {
-    'normal-baby':     ['800004','800005','800006','800027','800028','800042','800043','800034','800035','800015','800031','800032','800050'],
-    'normal-growth':   ['800007','800008','800009','800010','800027','800028','800033','800042','800043','800021','800031','800032','800037','800050'],
-    'normal-perfect':  ['800011','800012','800013','800033','800042','800023','800022','800031','800032','800037','800050'],
-    'miracle-baby':    ['800004','800005','800006','800027','800028','800042','800043','800034','800035','800015','800031','800032','800050'],
-    'miracle-growth':  ['800007','800008','800009','800010','800027','800028','800033','800039','800042','800043','800021','800031','800032','800037','800050'],
-    'miracle-perfect': ['800007','800008','800009','800010','800011','800012','800013','800027','800028','800033','800039','800042','800023','800021','800022','800031','800032','800037','800050']
+  const KINGDOM_IDLE_PROP_IDS = {
+    beauty: {
+      'normal-baby':     ['800004','800005','800006','800027','800028','800042','800043','800034','800035','800015','800031','800032','800050'],
+      'normal-growth':   ['800007','800008','800009','800010','800027','800028','800033','800042','800043','800021','800031','800032','800037','800050'],
+      'normal-perfect':  ['800011','800012','800013','800033','800042','800023','800022','800031','800032','800037','800050'],
+      'miracle-baby':    ['800004','800005','800006','800027','800028','800042','800043','800034','800035','800015','800031','800032','800050'],
+      'miracle-growth':  ['800007','800008','800009','800010','800027','800028','800033','800039','800042','800043','800021','800031','800032','800037','800050'],
+      'miracle-perfect': ['800007','800008','800009','800010','800011','800012','800013','800027','800028','800033','800039','800042','800023','800021','800022','800031','800032','800037','800050']
+    },
+    love: {
+      'normal-baby':     ['800004','800005','800006','800027','800028','800038','800039','800040','800030','800034','800035','800036','800015','800032','800050'],
+      'normal-growth':   ['800007','800008','800009','800010','800027','800028','800033','800038','800039','800040','800030','800036','800021','800032','800037','800050'],
+      'normal-perfect':  ['800011','800012','800013','800033','800039','800040','800023','800022','800032','800037','800050'],
+      'miracle-baby':    ['800004','800005','800006','800027','800028','800038','800039','800030','800034','800035','800036','800015','800032','800050'],
+      'miracle-growth':  ['800007','800008','800009','800010','800027','800028','800033','800038','800039','800030','800036','800021','800032','800037','800050'],
+      'miracle-perfect': ['800007','800008','800009','800010','800011','800012','800013','800027','800028','800033','800038','800039','800023','800030','800036','800021','800022','800032','800037','800050']
+    },
+    wisdom: {
+      'normal-baby':     ['800004','800005','800006','800027','800028','800044','800045','800046','800030','800034','800035','800036','800015','800032','800050'],
+      'normal-growth':   ['800007','800008','800009','800010','800027','800028','800033','800044','800045','800046','800030','800036','800021','800032','800037','800050'],
+      'normal-perfect':  ['800011','800012','800013','800033','800044','800046','800023','800022','800032','800037','800050'],
+      'miracle-baby':    ['800004','800005','800006','800027','800028','800044','800045','800046','800030','800034','800035','800036','800015','800032','800050'],
+      'miracle-growth':  ['800007','800008','800009','800010','800027','800028','800033','800044','800045','800046','800030','800036','800021','800032','800037','800050'],
+      'miracle-perfect': ['800007','800008','800009','800010','800011','800012','800013','800027','800028','800033','800044','800045','800046','800023','800030','800036','800021','800022','800032','800037','800050']
+    },
+    courage: {
+      'normal-baby':     ['800004','800005','800006','800044','800047','800048','800049','800056','800058','800054','800055','800032','800050','800051','800057','800052','800053'],
+      'normal-growth':   ['800007','800008','800009','800010','800033','800044','800047','800048','800049','800056','800058','800054','800055','800032','800037','800050','800051','800057','800052','800053'],
+      'normal-perfect':  ['800011','800012','800013','800023','800033','800044','800047','800054','800022','800032','800037','800051','800057','800053'],
+      'miracle-baby':    ['800004','800005','800006','800047','800048','800049','800056','800058','800054','800055','800032','800050','800051','800057','800052','800053'],
+      'miracle-growth':  ['800007','800008','800009','800010','800047','800048','800049','800056','800058','800054','800055','800032','800050','800051','800057','800052','800053'],
+      'miracle-perfect': ['800007','800008','800009','800010','800011','800012','800013','800047','800048','800049','800056','800058','800023','800054','800055','800032','800050','800051','800057','800052','800053']
+    }
   };
 
   function pickStageIdleAction(formId) {
-    const ids = STAGE_IDLE_PROP_IDS[formId] || STAGE_IDLE_PROP_IDS['normal-baby'];
+    const kMap = KINGDOM_IDLE_PROP_IDS[state.kingdom] || KINGDOM_IDLE_PROP_IDS.beauty;
+    const ids = kMap[formId] || kMap['normal-baby'];
     const pool = ids.map((id) => ({
       clipId: `idle-${id}`,
       wide: true,
@@ -140,6 +181,8 @@
 
   const DEFAULT_STATE = {
     name: '菲菲',
+    kingdom: 'beauty',
+    kingdomChosen: false,
     autoGrow: true,
     isMiracle: false,
     manualForm: 'normal-baby',
@@ -207,17 +250,18 @@
   const panelBackBtn = document.getElementById('panel-back-btn');
   const panelCloseBtn = document.getElementById('panel-close-btn');
   const views = {
-    status:  document.getElementById('view-status'),
-    growth:  document.getElementById('view-growth'),
-    feed:    document.getElementById('view-feed'),
-    clean:   document.getElementById('view-clean'),
-    health:  document.getElementById('view-health'),
-    event:   document.getElementById('view-event'),
-    focus:   document.getElementById('view-focus'),
-    tarot:   document.getElementById('view-tarot'),
-    letter:  document.getElementById('view-letter'),
-    memo:    document.getElementById('view-memo'),
-    weather: document.getElementById('view-weather')
+    status:   document.getElementById('view-status'),
+    growth:   document.getElementById('view-growth'),
+    ceremony: document.getElementById('view-ceremony'),
+    feed:     document.getElementById('view-feed'),
+    clean:    document.getElementById('view-clean'),
+    health:   document.getElementById('view-health'),
+    event:    document.getElementById('view-event'),
+    focus:    document.getElementById('view-focus'),
+    tarot:    document.getElementById('view-tarot'),
+    letter:   document.getElementById('view-letter'),
+    memo:     document.getElementById('view-memo'),
+    weather:  document.getElementById('view-weather')
   };
   const EVENT_SUBVIEWS = ['focus', 'tarot', 'letter', 'memo', 'weather'];
   let openLetterIdx = null;
@@ -280,6 +324,8 @@
   const autoGrowCheckbox = document.getElementById('auto-grow-checkbox');
   const stageButtons = Array.from(document.querySelectorAll('.stage-btn'));
   const toggleMiracleBtn = document.getElementById('toggle-miracle-btn');
+  const kingdomButtons = Array.from(document.querySelectorAll('.kingdom-btn'));
+  const ceremonyCards = Array.from(document.querySelectorAll('.ceremony-card'));
   const growthHintEl = document.getElementById('growth-hint');
 
   // Item & Event Controls
@@ -529,8 +575,21 @@
     postHostMessage({ type: 'saveState', state });
   }
 
+  function effectiveVisualScale(scale) {
+    if (scale <= 0.85) return 0.64;
+    if (scale >= 1.15) return 1.0;
+    return 0.8;
+  }
+
+  function effectivePanelScale(scale) {
+    if (scale <= 0.85) return 0.8;
+    if (scale >= 1.15) return 1.0;
+    return 0.9;
+  }
+
   function syncWindowLayout() {
-    document.documentElement.style.setProperty('--pet-scale', String(state.scale));
+    document.documentElement.style.setProperty('--pet-scale', String(effectiveVisualScale(state.scale)));
+    document.documentElement.style.setProperty('--panel-scale', String(effectivePanelScale(state.scale)));
     const open = activePanel !== null;
     appShell.dataset.panelOpen = open ? 'true' : 'false';
     sidePanel.classList.toggle('hidden', !open);
@@ -546,6 +605,8 @@
       ...DEFAULT_STATE,
       ...raw,
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 10) : DEFAULT_STATE.name,
+      kingdom: VALID_KINGDOMS.includes(raw.kingdom) ? raw.kingdom : 'beauty',
+      kingdomChosen: raw.kingdomChosen === undefined ? true : Boolean(raw.kingdomChosen),
       autoGrow: raw.autoGrow === undefined ? true : Boolean(raw.autoGrow),
       isMiracle: Boolean(raw.isMiracle),
       manualForm,
@@ -672,7 +733,73 @@
     return { text: happyPhrases[phraseTick % happyPhrases.length], attention: false };
   }
 
-  // ===== Ruffle SWF Player =====
+  // ===== Ruffle SWF Player (Single Persistent WASM Player + Bytes Cache + Serialized Load Queue) =====
+  const swfBytesCache = new Map();
+  let swfLoadBusy = false;
+  let pendingSwfRequest = null;
+
+  async function fetchSwfBytes(url) {
+    const cached = swfBytesCache.get(url);
+    if (cached) return cached;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    if (bytes.length < 8 || !((bytes[0] === 0x43 || bytes[0] === 0x46) && bytes[1] === 0x57 && bytes[2] === 0x53)) {
+      throw new Error('Invalid SWF header');
+    }
+    if (swfBytesCache.size > 100) {
+      const firstKey = swfBytesCache.keys().next().value;
+      if (firstKey) swfBytesCache.delete(firstKey);
+    }
+    swfBytesCache.set(url, bytes);
+    return bytes;
+  }
+
+  function prewarmKingdomSwfs(formId) {
+    VALID_KINGDOMS.forEach((k) => {
+      fetchSwfBytes(`./assets/swf/${k}/${formId}/normal.swf`).catch(() => {});
+      fetchSwfBytes(`./assets/swf/icons/kingdom-${k}.swf`).catch(() => {});
+    });
+  }
+
+  function pumpSwfLoadQueue() {
+    if (swfLoadBusy || !pendingSwfRequest || !rufflePlayer) return;
+    const req = pendingSwfRequest;
+    pendingSwfRequest = null;
+    swfLoadBusy = true;
+
+    fetchSwfBytes(req.url).then((bytes) => {
+      // If a newer request arrived while fetching, skip loading the stale bytes!
+      if (pendingSwfRequest) return;
+      return rufflePlayer.load({
+        data: bytes.slice(),
+        swfFileName: req.url,
+        preferredRenderer: 'canvas',
+        wmode: 'transparent',
+        backgroundColor: null,
+        autoplay: 'on',
+        unmuteOverlay: 'hidden',
+        contextMenu: 'off',
+        splashScreen: false,
+        preloader: false,
+        letterbox: 'off',
+        scale: 'showAll',
+        quality: 'high',
+        warnOnUnsupportedContent: false,
+        showSwfDownload: false
+      });
+    }).catch(() => {
+      if (pendingSwfRequest) return;
+      ruffleHostEl.classList.add('hidden');
+      petCol.classList.remove('swf-native-action');
+      petVectorEl.classList.remove('hidden');
+      petVectorEl.setAttribute('src', (FORMS[req.formId] || FORMS['normal-baby']).fallback);
+    }).finally(() => {
+      swfLoadBusy = false;
+      if (pendingSwfRequest) pumpSwfLoadQueue();
+    });
+  }
+
   function initRufflePlayer() {
     if (rufflePlayer || !window.RufflePlayer) return;
     try {
@@ -687,7 +814,8 @@
 
   function resolveOfficialSwf(formId) {
     const meta = FORMS[formId] || FORMS['normal-baby'];
-    const dir = meta.swfDir;
+    const kId = VALID_KINGDOMS.includes(state.kingdom) ? state.kingdom : 'beauty';
+    const dir = `./assets/swf/${kId}/${formId}`;
 
     if (currentAction) {
       if (currentAction.kind === 'idle-anim') {
@@ -745,27 +873,8 @@
 
       if (currentSwfUrl !== swf.url) {
         currentSwfUrl = swf.url;
-        rufflePlayer.load({
-          url: swf.url,
-          preferredRenderer: 'canvas',
-          wmode: 'transparent',
-          backgroundColor: null,
-          autoplay: 'on',
-          unmuteOverlay: 'hidden',
-          contextMenu: 'off',
-          splashScreen: false,
-          preloader: false,
-          letterbox: 'off',
-          scale: 'showAll',
-          quality: 'high',
-          warnOnUnsupportedContent: false,
-          showSwfDownload: false
-        }).catch(() => {
-          ruffleHostEl.classList.add('hidden');
-          petCol.classList.remove('swf-native-action');
-          petVectorEl.classList.remove('hidden');
-          petVectorEl.setAttribute('src', (FORMS[formId] || FORMS['normal-baby']).fallback);
-        });
+        pendingSwfRequest = { url: swf.url, formId };
+        pumpSwfLoadQueue();
       }
       return;
     }
@@ -842,14 +951,14 @@
 
     // Panel Header & Xiandou Balance
     const titleMap = {
-      status: '花宝状态', growth: '成长阶段', feed: '喂食用品', clean: '清洁用品',
+      status: '花宝状态', growth: '成长阶段', ceremony: '选择你的小花宝', feed: '喂食用品', clean: '清洁用品',
       health: '精力与健康', event: '花宝事件', focus: '专注陪伴',
       tarot: '塔罗牌占卜', letter: '花宝信箱', memo: '花宝备忘录', weather: '明日天气'
     };
     if (activePanel) panelTitleEl.textContent = titleMap[activePanel] || '花宝状态';
     panelBeansNum.textContent = String(Math.floor(state.beans));
     panelGrowthBtn.classList.toggle('hidden', activePanel !== 'status');
-    panelBackBtn.classList.toggle('hidden', !(activePanel === 'growth' || EVENT_SUBVIEWS.includes(activePanel)));
+    panelBackBtn.classList.toggle('hidden', !(activePanel === 'growth' || activePanel === 'ceremony' || EVENT_SUBVIEWS.includes(activePanel)));
     Object.keys(views).forEach((k) => views[k].classList.toggle('hidden', activePanel !== k));
 
     // Status View (ALWAYS shows preserved real growth progress bar!)
@@ -887,6 +996,7 @@
     barGrowthReal.style.width = `${g.realPct}%`;
     autoGrowCheckbox.checked = state.autoGrow;
     stageButtons.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.form === g.formId));
+    kingdomButtons.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.kingdom === state.kingdom));
     toggleMiracleBtn.classList.toggle('is-miracle', g.isMiracle);
     toggleMiracleBtn.textContent = g.isMiracle ? '切回普通' : '觉醒奇妙';
     if (g.normalPerfectFull) {
@@ -974,6 +1084,21 @@
     pill.textContent = text;
     toastLayer.appendChild(pill);
     setTimeout(() => pill.remove(), 1650);
+  }
+
+  function spawnFx(char, x, y, size = 20) {
+    const el = document.createElement('span');
+    el.className = 'fx-particle';
+    el.textContent = char;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.fontSize = `${size}px`;
+    el.style.color = '#ff7ab0';
+    el.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 32)}px`);
+    el.style.setProperty('--dy', `${-30 - Math.round(Math.random() * 20)}px`);
+    el.style.setProperty('--dur', '1.1s');
+    fxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
   }
 
   function spawnHearts() {
@@ -1544,6 +1669,7 @@
       box.dataset.mounted = 'true';
       box.innerHTML = '';
       const player = ruffle.createPlayer();
+      player.style.pointerEvents = 'none';
       box.appendChild(player);
       player.load({
         url: box.dataset.staticSwf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
@@ -1565,11 +1691,16 @@
     views[panelName].querySelectorAll('.swf-icon-box[data-icon-swf]').forEach((box) => {
       box.innerHTML = '';
       const player = ruffle.createPlayer();
+      player.style.pointerEvents = 'none';
       box.appendChild(player);
       activeIconPlayers.push(player);
-      player.load({
-        url: box.dataset.iconSwf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
-        autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high'
+      fetchSwfBytes(box.dataset.iconSwf).then((bytes) => {
+        if (!box.contains(player)) return;
+        return player.load({
+          data: bytes.slice(), preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
+          autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false,
+          letterbox: 'off', scale: 'showAll', quality: 'high', warnOnUnsupportedContent: false, showSwfDownload: false
+        });
       }).catch(() => {});
     });
   }
@@ -1611,12 +1742,63 @@
     }
     syncWindowLayout();
     renderAll();
-    if (activePanel === 'feed' || activePanel === 'clean' || activePanel === 'health' || activePanel === 'event') {
+    if (activePanel === 'growth' || activePanel === 'feed' || activePanel === 'clean' || activePanel === 'health' || activePanel === 'event' || activePanel === 'ceremony') {
       mountPanelSwfIcons(activePanel);
+      if (activePanel === 'growth') prewarmKingdomSwfs(resolveDisplayForm().formId);
     } else {
       clearActiveIconPlayers();
     }
   }
+
+  // ===== 4 Kingdoms Switcher & Opening Baby Huabao Picker =====
+  function openCeremony(isRetest = false) {
+    activePanel = 'ceremony';
+    revealTools();
+    syncWindowLayout();
+    renderAll();
+    mountPanelSwfIcons('ceremony');
+    if (isRetest) showToast('选择一只婴儿小花宝体验开局领养✿');
+  }
+
+  kingdomButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.kingdom;
+      if (!VALID_KINGDOMS.includes(k) || state.kingdom === k) return;
+      if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+      currentAction = null;
+      state.kingdom = k;
+      state.kingdomChosen = true;
+      currentSwfUrl = '';
+      const kInfo = KINGDOMS[k];
+      playChime([[659.25, 0, 0.1], [880, 0.09, 0.18]], 0.065);
+      spawnFx('✿', 100, 96, 24);
+      spawnFx('✨', 168, 96, 24);
+      showToast(`已切换为「${kInfo.name}」小花宝！`);
+      renderAll();
+      saveState();
+    });
+  });
+
+  ceremonyCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      const k = card.dataset.ceremonyKingdom;
+      if (!VALID_KINGDOMS.includes(k)) return;
+      const kInfo = KINGDOMS[k] || KINGDOMS.beauty;
+      state.kingdom = k;
+      state.kingdomChosen = true;
+      currentSwfUrl = '';
+      activePanel = null;
+      clearActiveIconPlayers();
+      syncWindowLayout();
+      renderAll();
+      saveState();
+      playChime([[523.25, 0, 0.1], [659.25, 0.09, 0.1], [783.99, 0.18, 0.12], [1046.5, 0.28, 0.3]], 0.08);
+      spawnFx('🌸', 94, 86, 26);
+      spawnFx('✨', 134, 72, 28);
+      spawnFx('✿', 174, 86, 26);
+      showSpeechBubble(`你好呀！我是来自${kInfo.name}的小花宝，以后请多多关照✿`, `🌸 已领养${kInfo.name}婴儿小花宝`, 9000);
+    });
+  });
 
   actionButtons.forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); openPanel(btn.dataset.action); }));
   statusDisplayEl.addEventListener('click', (e) => {
@@ -1629,12 +1811,20 @@
   });
   stageEl.addEventListener('contextmenu', (e) => { e.preventDefault(); openPanel('status'); });
   panelCloseBtn.addEventListener('click', () => { activePanel = null; clearActiveIconPlayers(); syncWindowLayout(); renderAll(); });
-  panelGrowthBtn.addEventListener('click', () => { activePanel = 'growth'; renderAll(); });
+  panelGrowthBtn.addEventListener('click', () => {
+    activePanel = 'growth';
+    renderAll();
+    mountPanelSwfIcons('growth');
+    prewarmKingdomSwfs(resolveDisplayForm().formId);
+  });
   panelBackBtn.addEventListener('click', () => {
+    const wasCeremony = activePanel === 'ceremony';
     const backToEvent = EVENT_SUBVIEWS.includes(activePanel);
-    activePanel = backToEvent ? 'event' : 'status';
+    activePanel = wasCeremony ? 'growth' : (backToEvent ? 'event' : 'status');
     renderAll();
     if (backToEvent) mountPanelSwfIcons('event');
+    else if (wasCeremony) mountPanelSwfIcons('growth');
+    else clearActiveIconPlayers();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && activePanel) { activePanel = null; clearActiveIconPlayers(); syncWindowLayout(); renderAll(); } });
 
@@ -1908,13 +2098,20 @@
   window.__huabaoApplyCustomAssets = function () {};
 
   // Init
+  let hadSaved = false;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) applyLoadedState(JSON.parse(saved));
+    if (saved) { applyLoadedState(JSON.parse(saved)); hadSaved = true; }
   } catch (_) {}
   ensureDailyLetters();
   mountStaticSwfIcons();
   renderAll();
   syncWindowLayout();
   postHostMessage({ type: 'ready' });
+  // Brand-new users (no saved state & kingdom not chosen yet) start with Elemental Flower Adoption Ceremony!
+  setTimeout(() => {
+    if (!hadSaved && !state.kingdomChosen && activePanel === null) {
+      openCeremony(false);
+    }
+  }, 450);
 })();

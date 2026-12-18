@@ -154,10 +154,31 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
     }
 
+    private func effectiveVisualScale(for scale: CGFloat) -> CGFloat {
+        if scale <= 0.85 { return 0.64 }
+        if scale >= 1.15 { return 1.00 }
+        return 0.80
+    }
+
+    private func effectivePanelScale(for scale: CGFloat) -> CGFloat {
+        if scale <= 0.85 { return 0.80 }
+        if scale >= 1.15 { return 1.00 }
+        return 0.90
+    }
+
+    private func scaledPanelWidth(for scale: CGFloat) -> CGFloat {
+        return round(sidePanelWidth * effectivePanelScale(for: scale))
+    }
+
+    private func scaledPanelMinHeight(for scale: CGFloat) -> CGFloat {
+        return round(sidePanelMinHeight * effectivePanelScale(for: scale))
+    }
+
     private func petCompactSize(for scale: CGFloat) -> NSSize {
+        let eff = effectiveVisualScale(for: scale)
         return NSSize(
-            width: round(280 * scale + 8),
-            height: round(286 * scale + 8)
+            width: round(280 * eff + 8),
+            height: round(286 * eff + 8)
         )
     }
 
@@ -207,7 +228,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     // Returns the current pet column's left-bottom screen point (independent of whether side panel is open)
     private func petColumnAnchorOrigin() -> NSPoint {
         let frame = window.frame
-        let extraW = isPanelOpen ? (sidePanelWidth + sidePanelGap) : 0
+        let extraW = isPanelOpen ? (scaledPanelWidth(for: currentScale) + sidePanelGap) : 0
         let petX = (isPanelOpen && currentPanelSide == "left") ? (frame.origin.x + extraW) : frame.origin.x
         return NSPoint(x: petX, y: frame.origin.y)
     }
@@ -229,7 +250,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let oldPetBottomY = oldAnchor.y
 
         let newPetSize = petCompactSize(for: clampedScale)
-        let extraW = sidePanelWidth + sidePanelGap
+        let extraW = scaledPanelWidth(for: clampedScale) + sidePanelGap
 
         // Keep pet bottom-center anchored when scaling
         let petX = round(oldPetCenterX - newPetSize.width * 0.5)
@@ -250,7 +271,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
 
         let targetWidth = panelOpen ? (newPetSize.width + extraW) : newPetSize.width
-        let targetHeight = panelOpen ? max(newPetSize.height, sidePanelMinHeight) : newPetSize.height
+        let targetHeight = panelOpen ? max(newPetSize.height, scaledPanelMinHeight(for: clampedScale)) : newPetSize.height
 
         var targetX = (panelOpen && nextSide == "left") ? (petX - extraW) : petX
         var targetY = petY
