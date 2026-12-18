@@ -64,4 +64,7 @@ cat > "$CONTENTS_DIR/Info.plist" << EOF
 EOF
 
 rm -rf "$BUILD_TMP"
-echo "Build succeeded: $APP_DIR"
+echo "5/5 Applying ad-hoc code signature to app bundle..."
+codesign --force --deep --sign - "$APP_DIR"
+codesign --verify --deep --strict "$APP_DIR"
+echo "Build succeeded (signed): $APP_DIR"
