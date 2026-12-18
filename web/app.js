@@ -499,13 +499,57 @@
     postHostMessage({ type: 'updateMenuBar', text });
   }
 
+  // Chinese Statutory Holidays & Official Makeup Workdays (2025-2027) — No working on weekends or statutory holidays!
+  const CN_HOLIDAYS = new Set([
+    // 2025
+    '2025-01-01',
+    '2025-01-28','2025-01-29','2025-01-30','2025-01-31','2025-02-01','2025-02-02','2025-02-03','2025-02-04',
+    '2025-04-04','2025-04-05','2025-04-06',
+    '2025-05-01','2025-05-02','2025-05-03','2025-05-04','2025-05-05',
+    '2025-05-31','2025-06-01','2025-06-02',
+    '2025-10-01','2025-10-02','2025-10-03','2025-10-04','2025-10-05','2025-10-06','2025-10-07','2025-10-08',
+    // 2026
+    '2026-01-01','2026-01-02','2026-01-03',
+    '2026-02-15','2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-21','2026-02-22','2026-02-23',
+    '2026-04-04','2026-04-05','2026-04-06',
+    '2026-05-01','2026-05-02','2026-05-03','2026-05-04','2026-05-05',
+    '2026-06-19','2026-06-20','2026-06-21',
+    '2026-09-25','2026-09-26','2026-09-27',
+    '2026-10-01','2026-10-02','2026-10-03','2026-10-04','2026-10-05','2026-10-06','2026-10-07',
+    // 2027
+    '2027-01-01','2027-01-02','2027-01-03',
+    '2027-02-05','2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-02-10','2027-02-11',
+    '2027-04-04','2027-04-05','2027-04-06',
+    '2027-05-01','2027-05-02','2027-05-03','2027-05-04','2027-05-05',
+    '2027-06-09','2027-06-10','2027-06-11',
+    '2027-09-15','2027-09-16','2027-09-17',
+    '2027-10-01','2027-10-02','2027-10-03','2027-10-04','2027-10-05','2027-10-06','2027-10-07'
+  ]);
+
+  const CN_MAKEUP_WORKDAYS = new Set([
+    '2025-01-26','2025-02-08','2025-04-27','2025-09-28','2025-10-11',
+    '2026-01-04','2026-02-14','2026-02-28','2026-05-09','2026-09-20','2026-10-10'
+  ]);
+
+  function getWorkDayBlockReason(d = new Date()) {
+    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (CN_HOLIDAYS.has(ymd)) return '今天是法定节假日，花宝放假不打工，陪你玩吧~';
+    const dow = d.getDay();
+    if ((dow === 0 || dow === 6) && !CN_MAKEUP_WORKDAYS.has(ymd)) {
+      return '周末花宝也要休息不打工，一起放松一下吧~';
+    }
+    return null;
+  }
+
   function isWithinWorkHours(d = new Date()) {
+    if (getWorkDayBlockReason(d)) return false;
     const mins = d.getHours() * 60 + d.getMinutes();
     return mins >= WORK_START_MINS && mins < WORK_END_MINS;
   }
 
   function isNightSleepHours(d = new Date()) {
-    return !isWithinWorkHours(d);
+    const mins = d.getHours() * 60 + d.getMinutes();
+    return mins < WORK_START_MINS || mins >= WORK_END_MINS;
   }
 
   function todayMorningWakeMs(d = new Date()) {
@@ -1326,8 +1370,13 @@
     if (state.workStartedAt) {
       settleWorkEarnings(false);
     } else {
+      const dayBlock = getWorkDayBlockReason();
+      if (dayBlock) {
+        showToast(dayBlock);
+        return;
+      }
       if (!isWithinWorkHours()) {
-        showToast('仅限 10:30–18:30 之间打工，现在先休息一下吧~');
+        showToast('仅限工作日 10:30–18:30 之间打工，现在先休息一下吧~');
         return;
       }
       if (state.energy < 10) {
@@ -2082,11 +2131,118 @@
   window.__huabaoLoadState = function (savedState) { applyLoadedState(savedState); };
   window.__huabaoSetPanelSide = function (side) { appShell.dataset.panelSide = side === 'right' ? 'right' : 'left'; };
   window.__huabaoSetForm = function (formId) { setManualForm(formId); };
+  window.__huabaoSetKingdom = function (k) {
+    if (!VALID_KINGDOMS.includes(k) || state.kingdom === k) return;
+    if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+    currentAction = null;
+    state.kingdom = k;
+    state.kingdomChosen = true;
+    currentSwfUrl = '';
+    const kInfo = KINGDOMS[k];
+    playChime([[659.25, 0, 0.1], [880, 0.09, 0.18]], 0.065);
+    spawnFx('✿', 100, 96, 24);
+    spawnFx('✨', 168, 96, 24);
+    showToast(`已切换为「${kInfo.name}」小花宝！`);
+    renderAll();
+    saveState();
+  };
   window.__huabaoSetScale = function (scale) { setScale(scale); };
   window.__huabaoSetAlwaysShowBar = function (flag) { state.alwaysShowBar = Boolean(flag); renderAll(); saveState(); };
   window.__huabaoTriggerAction = function (action) {
-    if (action === 'panel' || action === 'status') openPanel('status');
-    else if (action === 'event') openPanel('event');
+    if (!action) return;
+    if (action === 'panel' || action === 'status') { openPanel('status'); return; }
+    if (action === 'event') { openPanel('event'); return; }
+    if (action.startsWith('open:')) {
+      const target = action.slice(5);
+      if (target === 'growth') {
+        activePanel = 'growth';
+        revealTools();
+        syncWindowLayout();
+        renderAll();
+        mountPanelSwfIcons('growth');
+        prewarmKingdomSwfs(resolveDisplayForm().formId);
+      } else if (EVENT_SUBVIEWS.includes(target)) {
+        activePanel = target;
+        revealTools();
+        syncWindowLayout();
+        renderAll();
+        clearActiveIconPlayers();
+        if (target === 'weather' && !lastWeatherData) fetchTomorrowWeather();
+      } else {
+        if (activePanel !== target) openPanel(target);
+      }
+      return;
+    }
+    if (action.startsWith('feed:')) {
+      const item = FEED_ITEMS.find((x) => x.id === action.slice(5));
+      if (item) useFeedItem(item);
+      return;
+    }
+    if (action.startsWith('clean:')) {
+      const item = CLEAN_ITEMS.find((x) => x.id === action.slice(6));
+      if (item) useCleanItem(item);
+      return;
+    }
+    if (action.startsWith('pet:')) {
+      const zone = action.slice(4);
+      if (PET_ZONES[zone]) {
+        const z = PET_ZONES[zone];
+        state.mood = clamp(state.mood + z.mood, 0, 100);
+        playChime([[659.25, 0, 0.08], [880, 0.07, 0.14]], 0.06);
+        spawnHearts();
+        showToast(z.toast);
+        runOneShotAction('pet', z.clipId, z.label, 3600, true);
+        renderAll();
+        saveState();
+      }
+      return;
+    }
+    if (action === 'toggle:sleep') {
+      if (state.sleepStartedAt) wakeUpSleep('花宝伸个懒腰醒来啦~');
+      else startSleep();
+      return;
+    }
+    if (action === 'use:med') {
+      healthMedSlot.click();
+      return;
+    }
+    if (action === 'toggle:work') {
+      tileWork.click();
+      return;
+    }
+    if (action === 'toggle:focus') {
+      toggleFocusTimer();
+      return;
+    }
+    if (action === 'toggle:mute') {
+      muteBtn.click();
+      return;
+    }
+    if (action.startsWith('idle:')) {
+      const sec = Number(action.slice(5));
+      if (sec <= 0) {
+        state.idleAnimEnabled = false;
+        stopIdleAnimTimer();
+        showToast('已关闭待机自主动作');
+      } else if (VALID_IDLE_INTERVALS.includes(sec)) {
+        state.idleAnimEnabled = true;
+        state.idleAnimIntervalSec = sec;
+        rescheduleIdleAction();
+        const label = sec < 60 ? `${sec} 秒` : `${sec / 60} 分钟`;
+        showToast(`待机自主动作：每 ${label}`);
+      }
+      renderAll();
+      saveState();
+      return;
+    }
+    if (action === 'toggle:idleAnim') {
+      state.idleAnimEnabled = !state.idleAnimEnabled;
+      if (state.idleAnimEnabled) rescheduleIdleAction();
+      else stopIdleAnimTimer();
+      showToast(state.idleAnimEnabled ? '已开启待机自主动作' : '已关闭待机自主动作');
+      renderAll();
+      saveState();
+    }
   };
   window.__huabaoApplyCustomAssets = function () {};
 
@@ -2101,10 +2257,45 @@
   renderAll();
   syncWindowLayout();
   postHostMessage({ type: 'ready' });
-  // Brand-new users (no saved state & kingdom not chosen yet) start with Elemental Flower Adoption Ceremony!
-  setTimeout(() => {
-    if (!hadSaved && !state.kingdomChosen && activePanel === null) {
+  // Brand-new users (no saved state & kingdom not chosen yet) start with 4-kingdom baby picker!
+  const previewMode = new URLSearchParams(window.location.search).get('preview');
+  if (previewMode) {
+    document.body.style.background = '#fff9fc';
+    state.alwaysShowBar = true;
+    state.scale = 1;
+    if (previewMode === 'kingdoms') {
+      state.kingdom = 'beauty'; state.autoGrow = true;
       openCeremony(false);
+    } else if (previewMode === 'status') {
+      state.kingdom = 'beauty'; state.autoGrow = false; state.manualForm = 'miracle-perfect';
+      state.kingdomChosen = true; currentSwfUrl = '';
+      openPanel('status');
+    } else if (previewMode === 'growth') {
+      state.kingdom = 'wisdom'; state.autoGrow = false; state.manualForm = 'miracle-growth';
+      state.kingdomChosen = true; currentSwfUrl = '';
+      activePanel = 'growth'; revealTools(); syncWindowLayout(); renderAll(); mountPanelSwfIcons('growth');
+    } else if (previewMode === 'event') {
+      state.kingdom = 'love'; state.autoGrow = false; state.manualForm = 'miracle-perfect';
+      state.kingdomChosen = true; currentSwfUrl = '';
+      openPanel('event');
+    } else if (previewMode === 'feed') {
+      state.kingdom = 'beauty'; state.autoGrow = false; state.manualForm = 'normal-baby';
+      state.kingdomChosen = true; currentSwfUrl = '';
+      openPanel('feed');
+    } else if (previewMode === 'clean') {
+      state.kingdom = 'love'; state.autoGrow = false; state.manualForm = 'normal-growth';
+      state.kingdomChosen = true; currentSwfUrl = '';
+      openPanel('clean');
+    } else if (previewMode === 'health') {
+      state.kingdom = 'courage'; state.autoGrow = false; state.manualForm = 'normal-perfect';
+      state.kingdomChosen = true; currentSwfUrl = '';
+      openPanel('health');
     }
-  }, 450);
+  } else {
+    setTimeout(() => {
+      if (!hadSaved && !state.kingdomChosen && activePanel === null) {
+        openCeremony(false);
+      }
+    }, 450);
+  }
 })();

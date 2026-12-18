@@ -400,17 +400,46 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         let menu = NSMenu()
 
+        // 1. Window & Display Controls
         toggleVisibilityMenuItem = NSMenuItem(title: "隐藏小花宝", action: #selector(togglePetVisibility), keyEquivalent: "h")
         toggleVisibilityMenuItem.target = self
         menu.addItem(toggleVisibilityMenuItem)
+
+        alwaysOnTopMenuItem = NSMenuItem(title: "始终置顶", action: #selector(toggleAlwaysOnTop), keyEquivalent: "")
+        alwaysOnTopMenuItem.target = self
+        alwaysOnTopMenuItem.state = .on
+        menu.addItem(alwaysOnTopMenuItem)
+
+        let resetPosItem = NSMenuItem(title: "重置位置到左下角", action: #selector(resetPosition), keyEquivalent: "")
+        resetPosItem.target = self
+        menu.addItem(resetPosItem)
 
         let openPanelItem = NSMenuItem(title: "展开 / 收起状态面板", action: #selector(menuTogglePanel), keyEquivalent: "")
         openPanelItem.target = self
         menu.addItem(openPanelItem)
 
+        alwaysShowBarMenuItem = NSMenuItem(title: "快捷栏始终显示（默认悬停显示）", action: #selector(toggleAlwaysShowBar), keyEquivalent: "")
+        alwaysShowBarMenuItem.target = self
+        alwaysShowBarMenuItem.state = .off
+        menu.addItem(alwaysShowBarMenuItem)
+
         menu.addItem(.separator())
 
-        // Beauty Kingdom 6-stage submenu (3 Normal + 3 Miracle)
+        // Helper for menu triggers
+        func makeActionItem(_ title: String, actionKey: String) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: #selector(menuTrigger(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = actionKey
+            return item
+        }
+
+        // 2. Four Collapsible Submenus covering ALL quick-bar & panel features
+        // Submenu 1: 花宝状态与形态
+        let statusSub = NSMenu()
+        statusSub.addItem(makeActionItem("打开状态面板", actionKey: "open:status"))
+        statusSub.addItem(makeActionItem("打开成长阶段面板", actionKey: "open:growth"))
+        statusSub.addItem(.separator())
+
         let stageMenu = NSMenu()
         for (title, code) in [
             ("普通 · 婴儿阶段（7天）", "normal-baby"),
@@ -435,11 +464,21 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
         let stageParent = NSMenuItem(title: "切换成长阶段（预览）", action: nil, keyEquivalent: "")
         stageParent.submenu = stageMenu
-        menu.addItem(stageParent)
+        statusSub.addItem(stageParent)
 
-        // Scale submenu (new 100% = previous 80%; supports 80% / 100% / 120%)
+        let kingdomMenu = NSMenu()
+        for (title, code) in [("爱心国", "love"), ("美丽国", "beauty"), ("智慧国", "wisdom"), ("勇气国", "courage")] {
+            let item = NSMenuItem(title: title, action: #selector(selectKingdom(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = code
+            kingdomMenu.addItem(item)
+        }
+        let kingdomParent = NSMenuItem(title: "更改国籍", action: nil, keyEquivalent: "")
+        kingdomParent.submenu = kingdomMenu
+        statusSub.addItem(kingdomParent)
+
         let scaleMenu = NSMenu()
-        for (title, val) in [("80%（小巧）", 0.8), ("100%（默认）", 1.0), ("120%（放大）", 1.2)] {
+        for (title, val) in [("80%（小巧）", 0.8), ("100%（标准）", 1.0), ("120%（放大）", 1.2)] {
             let item = NSMenuItem(title: title, action: #selector(selectScale(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = val
@@ -447,26 +486,107 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
         let scaleParent = NSMenuItem(title: "调整桌宠大小", action: nil, keyEquivalent: "")
         scaleParent.submenu = scaleMenu
-        menu.addItem(scaleParent)
+        statusSub.addItem(scaleParent)
+
+        statusSub.addItem(.separator())
+        statusSub.addItem(makeActionItem("开关音效（静音 / 恢复）", actionKey: "toggle:mute"))
+
+        let idleMenu = NSMenu()
+        for (title, sec) in [
+            ("关闭", 0),
+            ("每 10 秒", 10),
+            ("每 30 秒", 30),
+            ("每 1 分钟", 60),
+            ("每 3 分钟", 180),
+            ("每 5 分钟", 300),
+            ("每 10 分钟", 600)
+        ] {
+            idleMenu.addItem(makeActionItem(title, actionKey: "idle:\(sec)"))
+        }
+        let idleParent = NSMenuItem(title: "待机自主动作", action: nil, keyEquivalent: "")
+        idleParent.submenu = idleMenu
+        statusSub.addItem(idleParent)
+
+        let statusParent = NSMenuItem(title: "花宝状态与形态", action: nil, keyEquivalent: "")
+        statusParent.submenu = statusSub
+        menu.addItem(statusParent)
+
+        // Submenu 2: 喂食 · 清洁 · 抚摸
+        let careSub = NSMenu()
+        careSub.addItem(makeActionItem("打开喂食面板（购买 / 使用）", actionKey: "open:feed"))
+        let feedQuick = NSMenu()
+        for (title, id) in [
+            ("露水奶瓶（饱食+16）", "feed-1"),
+            ("浆果（饱食+22）", "feed-2"),
+            ("莲蓬（饱食+28）", "feed-3"),
+            ("滴答果（饱食+34）", "feed-4"),
+            ("蓝莓果冻（饱食+42）", "feed-5"),
+            ("咖啡松饼（饱食+52）", "feed-6")
+        ] {
+            feedQuick.addItem(makeActionItem(title, actionKey: "feed:\(id)"))
+        }
+        let feedQuickParent = NSMenuItem(title: "快捷喂食", action: nil, keyEquivalent: "")
+        feedQuickParent.submenu = feedQuick
+        careSub.addItem(feedQuickParent)
+
+        careSub.addItem(.separator())
+        careSub.addItem(makeActionItem("打开清洁面板（购买 / 使用）", actionKey: "open:clean"))
+        let cleanQuick = NSMenu()
+        for (title, id) in [
+            ("泡泡肥皂（清洁+22）", "clean-1"),
+            ("莲蓬花洒（清洁+30）", "clean-2"),
+            ("美白雪花膏（清洁+38）", "clean-3"),
+            ("蜂胶淋浴露（清洁+48）", "clean-4")
+        ] {
+            cleanQuick.addItem(makeActionItem(title, actionKey: "clean:\(id)"))
+        }
+        let cleanQuickParent = NSMenuItem(title: "快捷清洁", action: nil, keyEquivalent: "")
+        cleanQuickParent.submenu = cleanQuick
+        careSub.addItem(cleanQuickParent)
+
+        careSub.addItem(.separator())
+        let petQuick = NSMenu()
+        petQuick.addItem(makeActionItem("摸摸头（心情+15）", actionKey: "pet:head"))
+        petQuick.addItem(makeActionItem("亲亲脸蛋（心情+18）", actionKey: "pet:cheek"))
+        petQuick.addItem(makeActionItem("挠挠痒痒（心情+15）", actionKey: "pet:tickle"))
+        let petQuickParent = NSMenuItem(title: "抚摸小花宝", action: nil, keyEquivalent: "")
+        petQuickParent.submenu = petQuick
+        careSub.addItem(petQuickParent)
+
+        let careParent = NSMenuItem(title: "喂食 · 清洁 · 抚摸", action: nil, keyEquivalent: "")
+        careParent.submenu = careSub
+        menu.addItem(careParent)
+
+        // Submenu 3: 精力与健康
+        let healthSub = NSMenu()
+        healthSub.addItem(makeActionItem("打开精力与健康面板", actionKey: "open:health"))
+        healthSub.addItem(.separator())
+        healthSub.addItem(makeActionItem("休息睡觉 / 叫醒花宝", actionKey: "toggle:sleep"))
+        healthSub.addItem(makeActionItem("使用药用雪莲治病", actionKey: "use:med"))
+
+        let healthParent = NSMenuItem(title: "精力与健康", action: nil, keyEquivalent: "")
+        healthParent.submenu = healthSub
+        menu.addItem(healthParent)
+
+        // Submenu 4: 花宝事件
+        let eventSub = NSMenu()
+        eventSub.addItem(makeActionItem("打开事件面板", actionKey: "open:event"))
+        eventSub.addItem(.separator())
+        eventSub.addItem(makeActionItem("开始 / 结束打工（工作日 10:30–18:30）", actionKey: "toggle:work"))
+        eventSub.addItem(makeActionItem("开启 / 取消 40 分钟专注陪伴", actionKey: "toggle:focus"))
+        eventSub.addItem(.separator())
+        eventSub.addItem(makeActionItem("拉贝尔花语塔罗占卜", actionKey: "open:tarot"))
+        eventSub.addItem(makeActionItem("花宝信箱", actionKey: "open:letter"))
+        eventSub.addItem(makeActionItem("花宝备忘录", actionKey: "open:memo"))
+        eventSub.addItem(makeActionItem("明日天气查询", actionKey: "open:weather"))
+
+        let eventParent = NSMenuItem(title: "花宝事件", action: nil, keyEquivalent: "")
+        eventParent.submenu = eventSub
+        menu.addItem(eventParent)
 
         menu.addItem(.separator())
 
-        alwaysShowBarMenuItem = NSMenuItem(title: "快捷栏始终显示（默认悬停显示）", action: #selector(toggleAlwaysShowBar), keyEquivalent: "")
-        alwaysShowBarMenuItem.target = self
-        alwaysShowBarMenuItem.state = .off
-        menu.addItem(alwaysShowBarMenuItem)
-
-        alwaysOnTopMenuItem = NSMenuItem(title: "始终置顶", action: #selector(toggleAlwaysOnTop), keyEquivalent: "")
-        alwaysOnTopMenuItem.target = self
-        alwaysOnTopMenuItem.state = .on
-        menu.addItem(alwaysOnTopMenuItem)
-
-        let resetPosItem = NSMenuItem(title: "重置位置到右下角", action: #selector(resetPosition), keyEquivalent: "")
-        resetPosItem.target = self
-        menu.addItem(resetPosItem)
-
-        menu.addItem(.separator())
-
+        // 3. Custom Assets
         let openAssetsItem = NSMenuItem(title: "打开自定义素材文件夹…", action: #selector(openCustomAssetsFolder), keyEquivalent: "")
         openAssetsItem.target = self
         menu.addItem(openAssetsItem)
@@ -477,11 +597,10 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         menu.addItem(.separator())
 
+        // 4. Update & Quit
         let checkUpdateItem = NSMenuItem(title: "检查更新… (v\(appVersion))", action: #selector(menuCheckForUpdates), keyEquivalent: "")
         checkUpdateItem.target = self
         menu.addItem(checkUpdateItem)
-
-        menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "退出小花宝", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
@@ -515,6 +634,19 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         webView.evaluateJavaScript("window.__huabaoSetForm && window.__huabaoSetForm('\(code)');", completionHandler: nil)
     }
 
+    @objc private func selectKingdom(_ sender: NSMenuItem) {
+        guard let code = sender.representedObject as? String else { return }
+        showPetWindow()
+        webView.evaluateJavaScript("window.__huabaoSetKingdom && window.__huabaoSetKingdom('\(code)');", completionHandler: nil)
+    }
+
+    @objc private func menuTrigger(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        showPetWindow()
+        let esc = key.replacingOccurrences(of: "'", with: "\\'")
+        webView.evaluateJavaScript("window.__huabaoTriggerAction && window.__huabaoTriggerAction('\(esc)');", completionHandler: nil)
+    }
+
     @objc private func selectScale(_ sender: NSMenuItem) {
         guard let val = sender.representedObject as? Double else { return }
         showPetWindow()
@@ -534,7 +666,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     @objc private func resetPosition() {
-        let origin = defaultWindowOrigin(windowSize: window.frame.size)
+        let screenFrame = currentScreenVisibleFrame()
+        let origin = NSPoint(x: screenFrame.minX + 24, y: screenFrame.minY + 24)
         window.setFrameOrigin(origin)
         persistPetAnchorOrigin()
         showPetWindow()
