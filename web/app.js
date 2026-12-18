@@ -1736,7 +1736,7 @@
     if (!currentAction && !isDragging) renderAll();
   }, 12000);
 
-  // Unified online natural decay (matches mole-baby comfortable desktop-pet pace!)
+  // Unified online natural decay (comfortable desktop-pet pace)
   setInterval(() => {
     const h = STAT_DECAY_TICK_HOURS;
     const sleeping = Boolean(state.sleepStartedAt);

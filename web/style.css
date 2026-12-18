@@ -1058,7 +1058,7 @@ body {
   border-top: 1px dashed #ecc1d6;
 }
 
-/* ===== Event 3×2 Tile Grid (Mole-Baby Inspired, Flower Angel Style) ===== */
+/* ===== Event 3×2 Tile Grid (Flower Angel Style) ===== */
 .event-grid-3x2 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
