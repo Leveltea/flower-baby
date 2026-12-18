@@ -42,12 +42,13 @@ body {
 }
 
 .app-shell[data-panel-side="right"] { flex-direction: row-reverse; }
+.app-shell[data-panel-side="right"] .side-panel { transform-origin: bottom left; margin-right: 0; margin-left: -44px; }
 
-/* ===== Pet Column (scales uniformly 80% / 100% / 120%) ===== */
+/* ===== Pet Column (scales uniformly 80% / 100% / 120% with generous anti-clipping margin) ===== */
 .pet-column {
   position: relative;
-  width: calc(280px * var(--pet-scale));
-  height: calc(286px * var(--pet-scale));
+  width: calc(312px * var(--pet-scale));
+  height: calc(318px * var(--pet-scale));
   flex-shrink: 0;
   display: flex;
   align-items: flex-start;
@@ -55,8 +56,8 @@ body {
 }
 
 .pet-scaler {
-  width: 280px;
-  height: 286px;
+  width: 312px;
+  height: 318px;
   transform: scale(var(--pet-scale));
   transform-origin: top center;
   display: flex;
@@ -68,8 +69,8 @@ body {
 
 .pet-stage {
   position: relative;
-  width: 268px;
-  height: 192px;
+  width: 300px;
+  height: 224px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -140,13 +141,13 @@ body {
   background: transparent;
 }
 
-/* Pixel-matched 500x400 action stage so Huabao stays EXACTLY 106px tall (same as idle!) */
+/* Unified 500x400 stage: idle, sleep, happy, and ALL actions share the EXACT SAME pixel scale (0% size jump!) */
 .ruffle-host.swf-wide-center {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 525px;
-  height: 420px;
+  width: 440px;
+  height: 352px;
   transform: translate(-50%, -50%);
 }
 
@@ -211,11 +212,11 @@ body {
 .pet-column[data-state="sleep"] .huabao-sway { transform: rotate(-10deg) translateY(6px) scale(0.97, 0.94); }
 .pet-column[data-state="drag"] .huabao-rig { animation: none; transform: translateY(-5px) scale(1.04, 0.97); }
 
-/* Work Location Official Game Signboard / Lotus FIXED in Top-Left (Matches User Blue-Box Size!) */
+/* Work Location Official Game Signboard / Lotus FIXED in Top-Left */
 .work-prop-layer {
   position: absolute;
-  top: 46px;
-  left: 40px;
+  top: 74px;
+  left: 54px;
   width: 64px;
   height: 58px;
   pointer-events: none;
@@ -229,8 +230,8 @@ body {
 /* Unread Mail Floating Official Icon on Huabao's Top-Right (Clickable -> Opens Mailbox!) */
 .mail-float-btn {
   position: absolute;
-  top: 48px;
-  right: 46px;
+  top: 76px;
+  right: 60px;
   width: 34px;
   height: 34px;
   border: none;
@@ -282,8 +283,8 @@ body {
 /* Sleeping Zzz Floating Bubbles above Huabao */
 .sleep-zzz-layer {
   position: absolute;
-  top: 52px;
-  right: 54px;
+  top: 80px;
+  right: 68px;
   width: 36px;
   height: 44px;
   pointer-events: none;
@@ -317,7 +318,9 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: -14px;
+  transform: scale(0.8);
+  transform-origin: bottom center;
   pointer-events: none;
   z-index: 12;
 }
@@ -471,8 +474,11 @@ body {
   width: 244px;
   height: auto;
   max-height: 248px;
-  zoom: var(--panel-scale, 0.9);
+  margin-right: -44px;
+  transform: scale(var(--panel-scale, 0.94));
+  transform-origin: bottom right;
   flex-shrink: 0;
+  z-index: 25;
   border-radius: 6px;
   background: linear-gradient(180deg, #fffcfe 0%, #fff0f7 100%);
   border: 2px solid #e48eb6;
@@ -1332,7 +1338,7 @@ body {
   to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
-@keyframes panelAppear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes panelAppear { from { opacity: 0; } to { opacity: 1; } }
 @keyframes floatIdle { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
 @keyframes workFly {
   0%, 100% { transform: translate(0px, -2px) rotate(-3deg); }
@@ -1488,8 +1494,18 @@ body {
 }
 
 .ceremony-baby-swf {
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ceremony-baby-swf ruffle-player {
+  width: 240px !important;
+  height: 192px !important;
+  flex-shrink: 0;
 }
 
 .ceremony-card-title {

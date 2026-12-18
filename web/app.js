@@ -576,15 +576,15 @@
   }
 
   function effectiveVisualScale(scale) {
-    if (scale <= 0.85) return 0.64;
-    if (scale >= 1.15) return 1.0;
-    return 0.8;
+    if (scale <= 0.85) return 0.8;
+    if (scale >= 1.15) return 1.2;
+    return 1.0;
   }
 
   function effectivePanelScale(scale) {
-    if (scale <= 0.85) return 0.8;
-    if (scale >= 1.15) return 1.0;
-    return 0.9;
+    if (scale <= 0.85) return 0.82;
+    if (scale >= 1.15) return 1.06;
+    return 0.94;
   }
 
   function syncWindowLayout() {
@@ -819,10 +819,7 @@
 
     if (currentAction) {
       if (currentAction.kind === 'idle-anim') {
-        if (currentAction.clipId === 'happy' && meta.miracle) {
-          return { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: true };
-        }
-        return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: Boolean(currentAction.wide), miracleHappy: false, nativeAction: Boolean(currentAction.wide) };
+        return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: true, miracleHappy: false, nativeAction: Boolean(currentAction.wide || meta.miracle) };
       }
       return { url: `${dir}/${currentAction.clipId}.swf`, wideCenter: true, miracleHappy: false, nativeAction: true };
     }
@@ -830,35 +827,31 @@
     if (state.isSick) {
       return meta.miracle
         ? { url: `${dir}/normal.swf`, wideCenter: true, miracleHappy: false, nativeAction: false }
-        : { url: `${dir}/ill.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+        : { url: `${dir}/ill.swf`, wideCenter: true, miracleHappy: false, nativeAction: false };
     }
 
     if (state.sleepStartedAt) {
-      return { url: `${dir}/sleep.swf`, wideCenter: Boolean(meta.miracle), miracleHappy: false, nativeAction: false };
+      return { url: `${dir}/sleep.swf`, wideCenter: true, miracleHappy: false, nativeAction: false };
     }
 
     if (state.workStartedAt) {
-      return meta.miracle
-        ? { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: true }
-        : { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+      return { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: Boolean(meta.miracle) };
     }
 
     if (focusRunning) {
       const mode = FOCUS_MODES[focusAnimIndex % FOCUS_MODES.length];
       if (mode.clipId === 'happy') {
-        return meta.miracle
-          ? { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: true }
-          : { url: `${dir}/happy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+        return { url: `${dir}/happy.swf`, wideCenter: true, miracleHappy: false, nativeAction: Boolean(meta.miracle) };
       }
-      return { url: `${dir}/normal.swf`, wideCenter: Boolean(meta.miracle), miracleHappy: false, nativeAction: false };
+      return { url: `${dir}/normal.swf`, wideCenter: true, miracleHappy: false, nativeAction: false };
     }
 
     if (!meta.miracle) {
-      if (state.hunger < 35) return { url: `${dir}/hungry.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
-      if (state.clean < 35)  return { url: `${dir}/dirty.swf`,  wideCenter: false, miracleHappy: false, nativeAction: false };
-      if (state.mood < 35)   return { url: `${dir}/unhappy.swf`, wideCenter: false, miracleHappy: false, nativeAction: false };
+      if (state.hunger < 35) return { url: `${dir}/hungry.swf`, wideCenter: true, miracleHappy: false, nativeAction: false };
+      if (state.clean < 35)  return { url: `${dir}/dirty.swf`,  wideCenter: true, miracleHappy: false, nativeAction: false };
+      if (state.mood < 35)   return { url: `${dir}/unhappy.swf`, wideCenter: true, miracleHappy: false, nativeAction: false };
     }
-    return { url: `${dir}/normal.swf`, wideCenter: Boolean(meta.miracle), miracleHappy: false, nativeAction: false };
+    return { url: `${dir}/normal.swf`, wideCenter: true, miracleHappy: false, nativeAction: false };
   }
 
   function updateVisualBody(formId) {

@@ -82,8 +82,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var dragInitialMouse: NSPoint = .zero
     private var dragInitialOrigin: NSPoint = .zero
 
-    private let basePetWidth: CGFloat = 288
-    private let basePetHeight: CGFloat = 294
+    private let basePetWidth: CGFloat = 320
+    private let basePetHeight: CGFloat = 326
     private let sidePanelWidth: CGFloat = 244
     private let sidePanelGap: CGFloat = 8
     private let sidePanelMinHeight: CGFloat = 256
@@ -112,8 +112,11 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         setupStatusBar()
         setupWindow()
         loadWebUI()
-        // Auto-check GitHub Releases silently 3 seconds after launch
+        // Auto-check GitHub Releases silently 3 seconds after launch + every 6 hours (prompts at most once per day & respects skipped version)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            self?.checkForUpdates(interactive: false)
+        }
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
             self?.checkForUpdates(interactive: false)
         }
     }
@@ -155,15 +158,15 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     private func effectiveVisualScale(for scale: CGFloat) -> CGFloat {
-        if scale <= 0.85 { return 0.64 }
-        if scale >= 1.15 { return 1.00 }
-        return 0.80
+        if scale <= 0.85 { return 0.80 }
+        if scale >= 1.15 { return 1.20 }
+        return 1.00
     }
 
     private func effectivePanelScale(for scale: CGFloat) -> CGFloat {
-        if scale <= 0.85 { return 0.80 }
-        if scale >= 1.15 { return 1.00 }
-        return 0.90
+        if scale <= 0.85 { return 0.82 }
+        if scale >= 1.15 { return 1.06 }
+        return 0.94
     }
 
     private func scaledPanelWidth(for scale: CGFloat) -> CGFloat {
@@ -177,8 +180,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private func petCompactSize(for scale: CGFloat) -> NSSize {
         let eff = effectiveVisualScale(for: scale)
         return NSSize(
-            width: round(280 * eff + 8),
-            height: round(286 * eff + 8)
+            width: round(312 * eff + 8),
+            height: round(318 * eff + 8)
         )
     }
 
@@ -580,6 +583,15 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         return joined
     }
 
+    private let updateLastPromptDateKey = "huabao_last_update_prompt_date"
+    private let updateSkippedVersionKey = "huabao_skipped_update_version"
+
+    private func todayDateString() -> String {
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        return df.string(from: Date())
+    }
+
     private func checkForUpdates(interactive: Bool) {
         guard let url = URL(string: "https://api.github.com/repos/\(updateRepo)/releases/latest") else { return }
         var req = URLRequest(url: url, timeoutInterval: 10)
@@ -626,12 +638,24 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
             DispatchQueue.main.async {
                 if self.isVersion(remoteVer, newerThan: self.appVersion) {
+                    let defaults = UserDefaults.standard
+                    let todayStr = self.todayDateString()
+                    if !interactive {
+                        let skippedVer = defaults.string(forKey: self.updateSkippedVersionKey) ?? ""
+                        let lastPromptDate = defaults.string(forKey: self.updateLastPromptDateKey) ?? ""
+                        if skippedVer == remoteVer || lastPromptDate == todayStr {
+                            return
+                        }
+                    }
+                    defaults.set(todayStr, forKey: self.updateLastPromptDateKey)
+
                     NSApp.activate(ignoringOtherApps: true)
                     let alert = NSAlert()
                     alert.messageText = "发现小花宝新版本 v\(remoteVer)！"
                     alert.informativeText = "当前版本：v\(self.appVersion)\n\n\(previewBody)"
                     alert.addButton(withTitle: "立即下载并更新")
                     alert.addButton(withTitle: "稍后再说")
+                    alert.addButton(withTitle: "跳过此版本")
                     let res = alert.runModal()
                     if res == .alertFirstButtonReturn {
                         if let dmgURL = dmgDownloadURL {
@@ -643,6 +667,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                         } else if let u = URL(string: releasePage) {
                             NSWorkspace.shared.open(u)
                         }
+                    } else if res == .alertThirdButtonReturn {
+                        defaults.set(remoteVer, forKey: self.updateSkippedVersionKey)
                     }
                 } else if interactive {
                     NSApp.activate(ignoringOtherApps: true)
