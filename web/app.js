@@ -984,7 +984,10 @@
     // Floating clickable official mail icon above Huabao's head when unread letters exist
     const showHeadMail = unreadMails > 0 && !isDragging;
     mailFloatBtn.classList.toggle('hidden', !showHeadMail);
-    if (showHeadMail) mailFloatCount.textContent = String(unreadMails);
+    if (showHeadMail) {
+      mailFloatCount.textContent = String(unreadMails);
+      ensureMailFloatSwfMounted();
+    }
 
     // Panel Header & Xiandou Balance
     const titleMap = {
@@ -1453,7 +1456,7 @@
   // ===== Huabao Automatic Daily Mailbox (1-3 Random Letters/Day, No Manual Receive Button!) =====
   function ensureDailyLetters() {
     const today = todayDateKey();
-    if (state.lastLetterGenDate === today && state.letters.length > 0) return;
+    if (state.lastLetterGenDate === today && state.letters.length > 0) return 0;
     state.lastLetterGenDate = today;
     const count = 1 + Math.floor(Math.random() * 3); // 1 ~ 3 封
     const pool = [
@@ -1470,6 +1473,19 @@
       state.letters.unshift({ title: item.title, body: item.body, date: today, read: false });
     });
     if (state.letters.length > 24) state.letters.length = 24;
+    return shuffled.length;
+  }
+
+  function checkAndNotifyDailyLetters() {
+    const added = ensureDailyLetters();
+    if (added > 0) {
+      if (activePanel === 'letter') renderMailbox();
+      renderAll();
+      saveState();
+      playChime([[659.25, 0, 0.09], [880, 0.08, 0.16]], 0.055);
+      showToast(`花宝给你送来 ${added} 封新信件 ✉`);
+    }
+    return added;
   }
 
   function renderMailbox() {
@@ -1702,21 +1718,33 @@
   });
 
   // ===== Official SWF Icon Mounting (Static Quick-Bar + Xiandou + Dynamic Panel Grids) =====
-  function mountStaticSwfIcons() {
-    if (!window.RufflePlayer) return;
+  function mountSingleStaticSwf(box) {
+    if (!box || box.dataset.mounted === 'true' || !window.RufflePlayer) return;
     const ruffle = window.RufflePlayer.newest();
     if (!ruffle) return;
+    box.dataset.mounted = 'true';
+    box.innerHTML = '';
+    const player = ruffle.createPlayer();
+    player.style.pointerEvents = 'none';
+    box.appendChild(player);
+    player.load({
+      url: box.dataset.staticSwf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
+      autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high'
+    }).catch(() => {});
+  }
+
+  function ensureMailFloatSwfMounted() {
+    const box = mailFloatBtn && mailFloatBtn.querySelector('[data-static-swf]');
+    if (!box || mailFloatBtn.classList.contains('hidden')) return;
+    if (box.dataset.mounted !== 'true') mountSingleStaticSwf(box);
+  }
+
+  function mountStaticSwfIcons() {
+    if (!window.RufflePlayer) return;
     document.querySelectorAll('[data-static-swf]').forEach((box) => {
-      if (box.dataset.mounted === 'true') return;
-      box.dataset.mounted = 'true';
-      box.innerHTML = '';
-      const player = ruffle.createPlayer();
-      player.style.pointerEvents = 'none';
-      box.appendChild(player);
-      player.load({
-        url: box.dataset.staticSwf, preferredRenderer: 'canvas', wmode: 'transparent', backgroundColor: null,
-        autoplay: 'on', unmuteOverlay: 'hidden', contextMenu: 'off', splashScreen: false, preloader: false, letterbox: 'off', scale: 'showAll', quality: 'high'
-      }).catch(() => {});
+      // Skip hidden floating mail button at startup; mount it the moment it becomes visible so Ruffle canvas never initializes at 0x0
+      if (mailFloatBtn && mailFloatBtn.contains(box) && mailFloatBtn.classList.contains('hidden')) return;
+      mountSingleStaticSwf(box);
     });
   }
 
@@ -2104,8 +2132,14 @@
 
   setInterval(() => {
     phraseTick += 1;
+    if (checkAndNotifyDailyLetters() > 0) return;
     if (!currentAction && !isDragging) renderAll();
   }, 12000);
+
+  window.addEventListener('focus', () => { checkAndNotifyDailyLetters(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkAndNotifyDailyLetters();
+  });
 
   // Unified online natural decay (lively awake pace, ultra-low sleep decay)
   setInterval(() => {
@@ -2162,12 +2196,18 @@
         mountPanelSwfIcons('growth');
         prewarmKingdomSwfs(resolveDisplayForm().formId);
       } else if (EVENT_SUBVIEWS.includes(target)) {
+        if (target === 'letter') {
+          ensureDailyLetters();
+          openLetterIdx = null;
+          renderMailbox();
+          saveState();
+        }
         activePanel = target;
         revealTools();
         syncWindowLayout();
         renderAll();
         clearActiveIconPlayers();
-        if (target === 'weather' && !lastWeatherData) fetchTomorrowWeather();
+        if (target === 'weather' && !lastWeatherData) requestTomorrowWeather();
       } else {
         if (activePanel !== target) openPanel(target);
       }
